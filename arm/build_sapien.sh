@@ -22,9 +22,10 @@ mkdir -p "$SRC" "$LOG"
 [ "$(uname -m)" = aarch64 ] || { echo "This script is for aarch64; on x86_64 use 'pip install sapien==2.2.2'." >&2; exit 1; }
 [ -e "$VULKAN_LIB" ] || { echo "Vulkan loader not found at $VULKAN_LIB (apt package libvulkan1)." >&2; exit 1; }
 
-# GCC fuses a*b+c on aarch64 by default. x86-64 builds do not, so switch it off to stay close to the x86 wheel.
+# GCC fuses a*b+c on aarch64 by default, and Eigen does it by hand. x86-64 builds do not, so switch both off to stay close
+# to the x86 wheel.
 unset CFLAGS CXXFLAGS CPPFLAGS LDFLAGS CMAKE_ARGS
-export CFLAGS="-fPIC -ffp-contract=off"
+export CFLAGS="-fPIC -ffp-contract=off -U__ARM_FEATURE_FMA"
 export CXXFLAGS="$CFLAGS -isystem $CONDA_PREFIX/include -isystem $CONDA_PREFIX/include/eigen3"
 export LDFLAGS="-L$CONDA_PREFIX/lib -Wl,-rpath,$CONDA_PREFIX/lib -Wl,-rpath-link,$CONDA_PREFIX/lib"
 export VULKAN_SDK=$CONDA_PREFIX CMAKE_PREFIX_PATH=$CONDA_PREFIX CMAKE_GENERATOR=Ninja
@@ -47,9 +48,11 @@ dep() { # name url tag jobs [cmake args...]
 physx() { # jobs
   [ -e "$WORK/physx.done" ] && return
   fetch PhysX https://github.com/NVIDIAGameWorks/PhysX 4.1
+  fetch sse2neon https://github.com/DLTcollab/sse2neon v1.9.1
   local root=$SRC/PhysX/physx
-  sed -i 's/-Wall -Werror -Wno-invalid-offsetof/-Wall -Wno-invalid-offsetof/' "$root/source/compiler/cmake/linux/CMakeLists.txt"
-  PM_CMakeModules_PATH=$SRC/PhysX/externals/cmakemodules PM_PxShared_PATH=$SRC/PhysX/pxshared \
+  git -C "$SRC/PhysX" checkout -q -- .
+  git -C "$SRC/PhysX" apply --whitespace=nowarn "$HERE/patches/physx-4.1-aarch64.patch"
+  CXXFLAGS="$CXXFLAGS -I$HERE/sse -I$SRC/sse2neon" PM_CMakeModules_PATH=$SRC/PhysX/externals/cmakemodules PM_PxShared_PATH=$SRC/PhysX/pxshared \
     cmake -S "$root/compiler/public" -B "$root/compiler/linux-aarch64-release" -DCMAKE_BUILD_TYPE=release \
     -DTARGET_BUILD_PLATFORM=linux -DPX_OUTPUT_ARCH=arm -DPX_GENERATE_STATIC_LIBRARIES=TRUE -DPHYSX_ROOT_DIR="$root" \
     -DPX_OUTPUT_LIB_DIR="$root" -DPX_OUTPUT_BIN_DIR="$root" -DCMAKE_INSTALL_PREFIX="$root/install"
