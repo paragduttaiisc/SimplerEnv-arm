@@ -228,7 +228,7 @@ index 57aed03d..4cab943e 100644
 +#endif
  }
 diff --git a/setup.py b/setup.py
-index d9ede856..59c7cd9d 100644
+index d9ede856..b13baad4 100644
 --- a/setup.py
 +++ b/setup.py
 @@ -62,8 +62,12 @@ class CMakeBuild(build_ext):
@@ -245,13 +245,15 @@ index d9ede856..59c7cd9d 100644
  
          env = os.environ.copy()
          env['CXXFLAGS'] = '{} -DVERSION_INFO=\\"{}\\"'.format(env.get('CXXFLAGS', ''),
-@@ -74,6 +78,14 @@ class CMakeBuild(build_ext):
+@@ -74,6 +78,16 @@ class CMakeBuild(build_ext):
          subprocess.check_call(['cmake', ext.sourcedir] + cmake_args, cwd=self.build_temp, env=env)
          subprocess.check_call(['cmake', '--build', '.', "--target", "pysapien"] + build_args, cwd=self.build_temp)
  
 +        if os.environ.get("SAPIEN_BUNDLE_RPATH"):
-+            # Ship libsapien.so next to the extension instead of loading it from the build folder
-+            shutil.copy(os.path.join(self.build_temp, 'lib', 'libsapien.so'), extdir)
++            # Ship libsapien.so (and libsimsense.so) next to the extension instead of loading them from the build folder
++            for name in os.listdir(os.path.join(self.build_temp, 'lib')):
++                if name.endswith('.so'):
++                    shutil.copy(os.path.join(self.build_temp, 'lib', name), extdir)
 +            for name in os.listdir(extdir):
 +                if name.endswith('.so'):
 +                    subprocess.check_call(['patchelf', '--set-rpath', os.environ["SAPIEN_BUNDLE_RPATH"],
@@ -260,7 +262,7 @@ index d9ede856..59c7cd9d 100644
          vulkan_shader_path = os.path.join(self.build_lib, 'sapien', 'vulkan_shader')
          source_path = os.path.join(ext.sourcedir, 'vulkan_shader')
          if os.path.exists(vulkan_shader_path):
-@@ -146,13 +158,16 @@ class CMakeBuild(build_ext):
+@@ -146,13 +160,16 @@ class CMakeBuild(build_ext):
          source_include_path = os.path.join(ext.sourcedir, '3rd_party', 'simsense', 'include')
          if os.path.exists(include_path):
              shutil.rmtree(include_path)

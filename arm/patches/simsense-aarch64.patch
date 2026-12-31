@@ -1,0 +1,10 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 692396e..4a41a11 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -8,4 +8,4 @@ include_directories("include")
+ 
+ file(GLOB_RECURSE SIMSENSE_SRC "src/*")
+ add_library(simsense SHARED ${SIMSENSE_SRC})
+-set_target_properties(simsense PROPERTIES CUDA_ARCHITECTURES "60;61;70;75;80;86") # Supporting GPU compute capabilities
++set_target_properties(simsense PROPERTIES CUDA_ARCHITECTURES "native") # Supporting GPU compute capabilities
