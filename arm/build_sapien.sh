@@ -120,7 +120,7 @@ sapien() {
   fi
   unset CUDA_PATH
   # SAPIEN's CMake files overwrite CXXFLAGS, so the patches read these flags from SAPIEN_CXX_FLAGS instead.
-  SAPIEN_CXX_FLAGS=$CXXFLAGS SAPIEN_BUILD_JOBS=$JOBS SAPIEN_BUILD_ARGS="-k 0" SAPIEN_CMAKE_ARGS="-DSAPIEN_SERVER=OFF -DSAPIEN_COACD=OFF -DSAPIEN_PHYSX_LIB_DIR=$WORK/physx-lib \
+  SAPIEN_BUNDLE_RPATH="\$ORIGIN:$CONDA_PREFIX/lib" SAPIEN_CXX_FLAGS=$CXXFLAGS SAPIEN_BUILD_JOBS=$JOBS SAPIEN_BUILD_ARGS="-k 0" SAPIEN_CMAKE_ARGS="-DSAPIEN_SERVER=OFF -DSAPIEN_COACD=OFF -DSAPIEN_PHYSX_LIB_DIR=$WORK/physx-lib \
     -DCMAKE_MODULE_PATH=$repo/cmake -DVulkan_LIBRARY=$VULKAN_LIB -DVulkan_INCLUDE_DIR=$CONDA_PREFIX/include" \
     nice python setup.py --no-kuafu bdist_wheel --dist-dir "$WORK/dist" >"$LOG/sapien.log" 2>&1 \
     || { echo "FAIL sapien (see $LOG/sapien.log)"; exit 1; }
