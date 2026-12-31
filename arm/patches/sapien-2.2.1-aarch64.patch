@@ -1,0 +1,212 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 3349907d..7ee3fdb1 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -12,6 +12,9 @@ option(SAPIEN_PROFILE "Build SAPIEN with easy_profiler" OFF)
+ option(SAPIEN_DEBUG_VIEWER "Build debug viewer for debugging renderer in C++" OFF)
+ option(SAPIEN_CUDA "Enable SAPIEN CUDA functionalities, including dlpack, CUDA buffer, denoiser, and simsense" ON)
+ option(SAPIEN_KUAFU "Build Kuafu ray tracer" ON)
++option(SAPIEN_SERVER "Build the gRPC render server and client" ON)
++option(SAPIEN_COACD "Build the bundled CoACD convex decomposition" ON)
++set(SAPIEN_PHYSX_LIB_DIR "" CACHE PATH "Directory with the PhysX static libraries (default: ../PhysX/physx/bin/linux.clang/<config>)")
+ 
+ if (${SAPIEN_PROFILE})
+     message("-- Profiler On")
+@@ -73,10 +76,13 @@ set(PINOCCHIO_LIBRARY ${pinocchio_LIBRARIES} ${Boost_LIBRARIES} urdfdom_model)
+ add_definitions(-DPINOCCHIO_URDFDOM_TYPEDEF_SHARED_PTR)
+ add_definitions(-DPINOCCHIO_WITH_URDFDOM)
+ 
+-set(GRPC_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../grpc/install")
+ set(CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
+-find_package(GRPC REQUIRED)
+-include_directories(${GRPC_INCLUDE_DIR} ${PROTOBUF_INCLUDE_DIR})
++if (${SAPIEN_SERVER})
++    set(GRPC_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../grpc/install")
++    find_package(GRPC REQUIRED)
++    include_directories(${GRPC_INCLUDE_DIR} ${PROTOBUF_INCLUDE_DIR})
++    add_definitions(-DSAPIEN_SERVER)
++endif ()
+ 
+ if (${BUILD_DEBUG_VIEWER})
+     add_definitions(-D_DEBUG_VIEWER)
+@@ -93,7 +99,9 @@ include_directories(
+     )
+ 
+ # Link directory outside the project
+-if (NOT MACOSX)
++if (SAPIEN_PHYSX_LIB_DIR)
++    link_directories("${SAPIEN_PHYSX_LIB_DIR}")
++elseif (NOT MACOSX)
+     if (CMAKE_BUILD_TYPE STREQUAL "Debug")
+         link_directories("${CMAKE_CURRENT_SOURCE_DIR}/../PhysX/physx/bin/linux.clang/checked")
+     else ()
+@@ -110,9 +118,13 @@ endif ()
+ add_subdirectory("3rd_party/pybind11")
+ add_subdirectory("3rd_party/tinyxml2")
+ add_subdirectory("3rd_party/sapien-vulkan-2" EXCLUDE_FROM_ALL)
+-option(OPENVDB_STATIC "Use Static OPENVDB" ON)
+-add_subdirectory("3rd_party/CoACD" EXCLUDE_FROM_ALL)
+-set_target_properties(coacd PROPERTIES POSITION_INDEPENDENT_CODE TRUE)
++if (${SAPIEN_COACD})
++    option(OPENVDB_STATIC "Use Static OPENVDB" ON)
++    add_subdirectory("3rd_party/CoACD" EXCLUDE_FROM_ALL)
++    set_target_properties(coacd PROPERTIES POSITION_INDEPENDENT_CODE TRUE)
++    add_definitions(-DSAPIEN_COACD)
++    set(COACD_LIBRARY coacd)
++endif ()
+ 
+ if (${SAPIEN_KUAFU})
+     add_subdirectory("3rd_party/kuafu" EXCLUDE_FROM_ALL)
+@@ -148,6 +160,12 @@ endif ()
+ link_directories("$ENV{VULKAN_SDK}/lib")
+ 
+ file(GLOB_RECURSE PROJECT_SRC "src/*.h" "src/*.cpp" "src/*.cc")
++if (NOT ${SAPIEN_SERVER})
++    list(FILTER PROJECT_SRC EXCLUDE REGEX "/src/renderer/server/")
++endif ()
++if (NOT ${SAPIEN_COACD})
++    list(FILTER PROJECT_SRC EXCLUDE REGEX "/src/acd\\.cpp$")
++endif ()
+ add_library(sapien SHARED ${PROJECT_SRC})
+ 
+ 
+@@ -166,11 +184,10 @@ else ()
+             libPhysXCharacterKinematic_static_64.a libPhysXCommon_static_64.a
+             libPhysXCooking_static_64.a libPhysXExtensions_static_64.a
+             libPhysXFoundation_static_64.a libPhysXPvdSDK_static_64.a
+-            libPhysX_static_64.a libPhysXVehicle_static_64.a
+-            libSnippetRender_static_64.a libSnippetUtils_static_64.a -Wl,--end-group
++            libPhysX_static_64.a libPhysXVehicle_static_64.a -Wl,--end-group
+             pthread ${OPENGL_LIBRARY} glfw GLEW ${ASSIMP_LIBRARIES} dl
+             stdc++fs tinyxml2 ${OPTIX_LIBRARY} ${SPDLOG_LIBRARIES} ${EASY_PROFILER_LIBRARY}
+-            ${PINOCCHIO_LIBRARY} svulkan2 ${KUAFU_LIBRARY} rt ${GRPC_CLIENT_LIBS} coacd)
++            ${PINOCCHIO_LIBRARY} svulkan2 ${KUAFU_LIBRARY} rt ${GRPC_CLIENT_LIBS} ${COACD_LIBRARY})
+ endif ()
+ 
+ set_target_properties(sapien PROPERTIES POSITION_INDEPENDENT_CODE TRUE)
+diff --git a/python/py_package/core/__init__.py b/python/py_package/core/__init__.py
+index 4e0392fc..b0ef01a0 100644
+--- a/python/py_package/core/__init__.py
++++ b/python/py_package/core/__init__.py
+@@ -9,7 +9,10 @@ try:
+ except ImportError:
+     pass
+ 
+-from .pysapien import coacd
++try:
++    from .pysapien import coacd
++except ImportError:  # built with SAPIEN_COACD=OFF
++    pass
+ 
+ import os
+ import sys
+@@ -78,7 +81,8 @@ def __enable_vulkan():
+     )
+     assert os.path.exists(__VULKAN_VIEWER_SHADER_ROOT)
+     assert os.path.exists(__VULKAN_CAMERA_SHADER_ROOT)
+-    RenderServer._set_shader_dir(__VULKAN_CAMERA_SHADER_ROOT)
++    if "RenderServer" in globals():  # absent when built with SAPIEN_SERVER=OFF
++        RenderServer._set_shader_dir(__VULKAN_CAMERA_SHADER_ROOT)
+ 
+     get_global_render_config().viewer_shader_dir = __VULKAN_VIEWER_SHADER_ROOT
+     get_global_render_config().camera_shader_dir = __VULKAN_CAMERA_SHADER_ROOT
+@@ -92,7 +96,7 @@ __enable_vulkan()
+ Entity.classname = property(lambda e: e.__class__.__name__)
+ 
+ 
+-def _auto_allocate_torch_tensors(self: RenderServer, render_targets: List[str]):
++def _auto_allocate_torch_tensors(self: "RenderServer", render_targets: List[str]):
+     import torch
+ 
+     buffers = self.auto_allocate_buffers(render_targets)
+@@ -104,4 +108,5 @@ def _auto_allocate_torch_tensors(self: RenderServer, render_targets: List[str]):
+     return tensors
+ 
+ 
+-RenderServer.auto_allocate_torch_tensors = _auto_allocate_torch_tensors
++if "RenderServer" in globals():
++    RenderServer.auto_allocate_torch_tensors = _auto_allocate_torch_tensors
+diff --git a/python/pysapien_content.hpp b/python/pysapien_content.hpp
+index 57aed03d..4cab943e 100644
+--- a/python/pysapien_content.hpp
++++ b/python/pysapien_content.hpp
+@@ -42,15 +42,19 @@
+ #include "sapien/renderer/svulkan2_shape.h"
+ #include "sapien/renderer/svulkan2_window.h"
+ 
++#ifdef SAPIEN_SERVER
+ #include "sapien/renderer/server/client.h"
+ #include "sapien/renderer/server/server.h"
++#endif
+ 
+ #include "sapien/articulation/pinocchio_model.h"
+ #include "sapien/profiler.hpp"
+ 
+ #include "sapien/utils/pose.hpp"
+ 
++#ifdef SAPIEN_COACD
+ #include "sapien/acd.h"
++#endif
+ 
+ using namespace pybind11::literals;
+ using namespace sapien;
+@@ -473,6 +477,7 @@ void buildSapien(py::module &m) {
+ 
+ #endif
+ 
++#ifdef SAPIEN_SERVER
+   auto PyRenderClient =
+       py::class_<Renderer::server::ClientRenderer, Renderer::IPxrRenderer,
+                  std::shared_ptr<Renderer::server::ClientRenderer>>(m, "RenderClient");
+@@ -525,6 +530,7 @@ void buildSapien(py::module &m) {
+           })
+ #endif
+       ;
++#endif // SAPIEN_SERVER
+ 
+   //======== Internal ========//
+ 
+@@ -2722,6 +2728,7 @@ Args:
+   dlpack.def("dl_cuda_sync", []() { cudaStreamSynchronize(0); });
+ #endif
+ 
++#ifdef SAPIEN_COACD
+   auto coacd = m.def_submodule("coacd");
+ 
+   coacd.def("run_coacd", &sapien::CoACD, py::arg("mesh"), py::arg("threshold") = 0.05,
+@@ -2729,4 +2736,5 @@ Args:
+         py::arg("pca") = false, py::arg("merge") = true, py::arg("mcts_max_depth") = 3,
+         py::arg("mcts_nodes") = 20, py::arg("mcts_iterations") = 150, py::arg("seed") = 0);
+   coacd.def("set_log_level", &coacd::set_log_level, py::arg("level"));
++#endif
+ }
+diff --git a/setup.py b/setup.py
+index d9ede856..84b66235 100644
+--- a/setup.py
++++ b/setup.py
+@@ -62,8 +62,11 @@ class CMakeBuild(build_ext):
+         else:
+             cmake_args += ['-DSAPIEN_CUDA=OFF']
+ 
++        # Extra "-D..." options, e.g. SAPIEN_CMAKE_ARGS="-DSAPIEN_SERVER=OFF -DSAPIEN_COACD=OFF"
++        cmake_args += os.environ.get("SAPIEN_CMAKE_ARGS", "").split()
++
+         cmake_args += ['-DCMAKE_BUILD_TYPE=' + cfg]
+-        build_args += ['--', '-j4']
++        build_args += ['--', '-j' + os.environ.get("SAPIEN_BUILD_JOBS", "4")]
+ 
+         env = os.environ.copy()
+         env['CXXFLAGS'] = '{} -DVERSION_INFO=\\"{}\\"'.format(env.get('CXXFLAGS', ''),
+@@ -150,9 +153,11 @@ class CMakeBuild(build_ext):
+ 
+         def copy_system_header(name):
+             system_include_path = ['/usr/local/include', '/usr/include']
++            if os.environ.get('CONDA_PREFIX'):
++                system_include_path.insert(0, os.path.join(os.environ['CONDA_PREFIX'], 'include'))
+             for p in system_include_path:
+                 source_include_path = os.path.join(p, name)
+-                if os.path.isdir(p):
++                if os.path.isdir(source_include_path):
+                     break
+             else:
+                 raise ValueError(f'cannot find library {name}')
