@@ -142,6 +142,27 @@ index 4e0392fc..b0ef01a0 100644
 -RenderServer.auto_allocate_torch_tensors = _auto_allocate_torch_tensors
 +if "RenderServer" in globals():
 +    RenderServer.auto_allocate_torch_tensors = _auto_allocate_torch_tensors
+diff --git a/python/py_package/sensor/__init__.py b/python/py_package/sensor/__init__.py
+index d034a8f8..390a65fc 100644
+--- a/python/py_package/sensor/__init__.py
++++ b/python/py_package/sensor/__init__.py
+@@ -2,5 +2,14 @@ from .activelight import ActiveLightSensor
+ 
+ try:
+     from .stereodepth import StereoDepthSensor, StereoDepthSensorConfig
+-except ImportError:
+-    pass
++except ImportError:  # built without CUDA, so without simsense
++
++    class _NeedsCuda:
++        def __init__(self, *args, **kwargs):
++            raise RuntimeError("Stereo depth sensors need a SAPIEN build with CUDA")
++
++    class StereoDepthSensor(_NeedsCuda):
++        pass
++
++    class StereoDepthSensorConfig(_NeedsCuda):
++        pass
 diff --git a/python/pysapien_content.hpp b/python/pysapien_content.hpp
 index 57aed03d..4cab943e 100644
 --- a/python/pysapien_content.hpp
