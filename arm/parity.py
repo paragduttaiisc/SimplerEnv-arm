@@ -6,7 +6,9 @@
 
 `actions` runs a scripted pick-and-place that sees the simulator state, and saves the actions it took. `record` replays
 those actions open loop, so every machine gets the same numbers and any difference comes from physics or rendering.
-Recording twice on one machine and comparing the two files gives the noise floor.
+Recording twice on one machine and comparing the two files gives the noise floor. `record --perturb 1e-6` adds noise of
+that size to the actions: contact is chaotic, so this shows how far two runs drift apart from rounding-sized changes.
+Each task runs in its own process.
 """
 
 from __future__ import annotations
@@ -15,6 +17,8 @@ import argparse
 import os
 import platform
 import time
+from concurrent.futures import ProcessPoolExecutor
+from multiprocessing import get_context
 from pathlib import Path
 from typing import Any
 
@@ -22,7 +26,6 @@ import numpy as np
 
 TASKS = ["widowx_carrot_on_plate", "widowx_put_eggplant_in_basket", "widowx_spoon_on_towel", "widowx_stack_cube"]
 POSES = ("ee", "source", "target")
-IMAGE_EVERY = 10
 
 
 def pose(p: Any) -> np.ndarray:
@@ -60,7 +63,7 @@ def scripted_actions(env: Any, episode: int) -> np.ndarray:
     """Reach above the source object, grasp, lift, move above the target and release."""
     reset(env, episode)
     raw = env.unwrapped
-    grasp = raw.episode_source_obj.pose.p + np.array([0, 0, 0.0])
+    grasp = raw.episode_source_obj.pose.p
     place = raw.episode_target_obj.pose.p
     base = raw.agent.robot.pose.inv()
     # (goal xyz in the world, gripper command, steps)
@@ -88,19 +91,17 @@ def scripted_actions(env: Any, episode: int) -> np.ndarray:
 
 def record(env: Any, episode: int, actions: np.ndarray) -> dict[str, np.ndarray]:
     obs = reset(env, episode)
-    images, states, success, grasped, seconds = [image(env, obs)], [state(env)], [], [], []
-    for i, action in enumerate(actions, start=1):
+    first, states, success, grasped, seconds = image(env, obs), [state(env)], [], [], []
+    for action in actions:
         start = time.perf_counter()
-        obs, _, done, _, info = env.step(action)
+        _, _, done, _, info = env.step(action)
         seconds.append(time.perf_counter() - start)
         states.append(state(env))
         success.append(bool(done))
         grasped.append(bool(info["is_src_obj_grasped"]))
-        if i % IMAGE_EVERY == 0:
-            images.append(image(env, obs))
     out = {k: np.stack([s[k] for s in states]) for k in states[0]}
     return out | {
-        "images": np.stack(images),
+        "images": first[None],
         "success": np.array(success),
         "grasped": np.array(grasped),
         "seconds": np.array(seconds),
@@ -112,74 +113,100 @@ def angle_deg(a: np.ndarray, b: np.ndarray) -> np.ndarray:
     return np.degrees(2 * np.arccos(np.clip(dot, 0, 1)))
 
 
-def compare(a: Any, b: Any) -> None:
+def outcome(d: Any, key: str) -> tuple[bool, bool, bool]:
+    success = d[f"{key}/success"]
+    return bool(d[f"{key}/grasped"].any()), bool(success.any()), bool(success[-1])
+
+
+def distances(a: Any, b: Any, key: str, name: str) -> tuple[np.ndarray, np.ndarray]:
+    """Per-step distance (mm) and angle (deg) between the two recordings of one pose."""
+    x, y = a[f"{key}/{name}"], b[f"{key}/{name}"]
+    return 1000 * np.linalg.norm(x[:, :3] - y[:, :3], axis=1), angle_deg(x[:, 3:], y[:, 3:])
+
+
+def compare(a: Any, b: Any, verbose: bool) -> None:
     print(f"A: {a['host']}   B: {b['host']}")
-    keys = sorted({k.rsplit("/", 1)[0] for k in a.files if "/" in k} & {k.rsplit("/", 1)[0] for k in b.files if "/" in k})
-    print("\nFirst image, 0-255 levels (after reset):")
-    print(f"{'task/episode':36s} {'mean':>7s} {'p99':>5s} {'max':>4s} {'>8':>8s} {'PSNR dB':>8s}")
-    for key in keys:
-        x, y = (d[f"{key}/images"][0].astype(np.float64) for d in (a, b))
-        diff = np.abs(x - y)
-        mse = np.mean((x - y) ** 2)
-        psnr = 10 * np.log10(255**2 / mse) if mse else np.inf
-        row = f"{diff.mean():7.4f} {np.percentile(diff, 99):5.1f} {diff.max():4.0f} {np.mean(diff.max(-1) > 8):8.3%} {psnr:8.1f}"
-        print(f"{key:36s} {row}")
-    for label, pick in (("after reset", lambda v: v[:1]), ("largest over the episode", lambda v: v), ("last step", lambda v: v[-1:])):
-        print(f"\nPose difference, {label} (mm / deg):")
-        print(f"{'task/episode':36s} " + " ".join(f"{p:>17s}" for p in POSES))
-        for key in keys:
+    keys = sorted({k.rsplit("/", 1)[0] for k in a.files if k.endswith("/ee")} & {k.rsplit("/", 1)[0] for k in b.files if k.endswith("/ee")})
+    groups = {t: [k for k in keys if k.startswith(t + "/")] for t in TASKS}
+    if verbose:
+        groups |= {k: [k] for k in keys}
+    groups = {name: ks for name, ks in groups.items() if ks}
+
+    print("\nFirst image after reset, 0-255 levels (worst episode)")
+    print(f"{'':34s} {'mean diff':>9s} {'pixels >8':>9s} {'max':>4s} {'PSNR dB':>8s}")
+    for name, ks in groups.items():
+        rows = []
+        for k in ks:
+            diff = np.abs(a[f"{k}/images"][0].astype(np.float64) - b[f"{k}/images"][0].astype(np.float64))
+            mse = np.mean(diff**2)
+            rows.append((diff.mean(), np.mean(diff.max(-1) > 8), diff.max(), 10 * np.log10(255**2 / mse) if mse else np.inf))
+        r = np.array(rows)
+        print(f"{name:34s} {r[:, 0].max():9.4f} {r[:, 1].max():9.4%} {r[:, 2].max():4.0f} {r[:, 3].min():8.1f}")
+
+    for label, pick in (("after reset", lambda v: v[0]), ("largest over the episode", np.max)):
+        print(f"\nPose difference {label}: median / worst episode")
+        print(f"{'':34s} " + " ".join(f"{p + ' mm':>19s} {p + ' deg':>17s}" for p in POSES))
+        for name, ks in groups.items():
             cells = []
             for p in POSES:
-                x, y = pick(a[f"{key}/{p}"]), pick(b[f"{key}/{p}"])
-                mm = 1000 * np.linalg.norm(x[:, :3] - y[:, :3], axis=1).max()
-                cells.append(f"{mm:9.4f} / {angle_deg(x[:, 3:], y[:, 3:]).max():5.2f}")
-            print(f"{key:36s} " + " ".join(f"{c:>17s}" for c in cells))
-    print("\nOutcome (A/B): grasped at any step, success at any step, success at the last step; median step time in ms")
-    same = 0
-    for key in keys:
-        flags = []
-        for d in (a, b):
-            g, s = d[f"{key}/grasped"], d[f"{key}/success"]
-            flags.append((bool(g.any()), bool(s.any()), bool(s[-1])))
-        same += flags[0] == flags[1]
-        ms = [1000 * np.median(d[f"{key}/seconds"]) for d in (a, b)]
-        cells = "  ".join(f"{int(p)}/{int(q)}" for p, q in zip(*flags))
-        print(f"{key:36s} {cells}   {ms[0]:.0f}/{ms[1]:.0f}")
-    print(f"\nSame outcome in {same}/{len(keys)} episodes")
+                mm, deg = np.array([[pick(v) for v in distances(a, b, k, p)] for k in ks]).T
+                cells.append(f"{np.median(mm):8.4f} / {mm.max():8.4f} {np.median(deg):7.3f} / {deg.max():7.3f}")
+            print(f"{name:34s} " + " ".join(cells))
+
+    print("\nOutcomes A/B, number of episodes; 'same' = episodes where all three agree; median step time in ms")
+    print(f"{'':34s} {'grasped':>9s} {'success':>9s} {'at end':>9s} {'same':>9s} {'step':>9s}")
+    for name, ks in groups.items():
+        x, y = (np.array([outcome(d, k) for k in ks]) for d in (a, b))
+        ms = [1000 * np.median(np.concatenate([d[f"{k}/seconds"] for k in ks])) for d in (a, b)]
+        cells = [f"{x[:, i].sum()}/{y[:, i].sum()}" for i in range(3)] + [f"{(x == y).all(1).sum()}/{len(ks)}", f"{ms[0]:.0f}/{ms[1]:.0f}"]
+        print(f"{name:34s} " + " ".join(f"{c:>9s}" for c in cells))
+
+
+def run_task(task: str, episodes: list[int], plans: dict[str, np.ndarray] | None, perturb: float) -> dict[str, np.ndarray]:
+    env = make(task)
+    out: dict[str, np.ndarray] = {}
+    if plans is None:
+        for episode in episodes:
+            out[f"{task}/{episode:02d}"] = scripted_actions(env, episode)
+    else:
+        rng = np.random.default_rng(0)
+        for key in sorted(k for k in plans if k.startswith(task + "/")):
+            actions = plans[key].copy()
+            actions[:, :6] += rng.uniform(-perturb, perturb, actions[:, :6].shape)
+            rec = record(env, int(key.split("/")[1]), actions)
+            out |= {f"{key}/{k}": v for k, v in rec.items()}
+    env.close()
+    print(f"{task}: done", flush=True)
+    return out
 
 
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="mode", required=True)
     q = sub.add_parser("actions")
-    q.add_argument("--episodes", type=int, nargs="+", default=[0, 5, 11])
+    q.add_argument("--episodes", type=int, nargs="+", default=list(range(24)), help="24 = every distinct layout")
     q.add_argument("--tasks", nargs="+", default=TASKS)
     q.add_argument("--out", type=Path, required=True)
     q = sub.add_parser("record")
     q.add_argument("--actions", type=Path, required=True)
+    q.add_argument("--perturb", type=float, default=0.0, help="half-width of uniform noise added to the arm actions")
     q.add_argument("--tasks", nargs="+", default=TASKS)
     q.add_argument("--out", type=Path, required=True)
     q = sub.add_parser("compare")
     q.add_argument("files", type=Path, nargs=2)
+    q.add_argument("--verbose", action="store_true", help="also list every episode")
     args = p.parse_args()
 
     if args.mode == "compare":
         a, b = (np.load(f) for f in args.files)
-        compare(a, b)
+        compare(a, b, args.verbose)
         return
+    plans = None if args.mode == "actions" else dict(np.load(args.actions))
     out: dict[str, Any] = {"host": f"{platform.node()} {platform.machine()}"}
-    plans = None if args.mode == "actions" else np.load(args.actions)
-    for task in args.tasks:
-        env = make(task)
-        if plans is None:
-            for episode in args.episodes:
-                out[f"{task}/{episode:02d}"] = scripted_actions(env, episode)
-        else:
-            for key in sorted(k for k in plans.files if k.startswith(task + "/")):
-                rec = record(env, int(key.split("/")[1]), plans[key])
-                out |= {f"{key}/{k}": v for k, v in rec.items()}
-                print(f"{key}: grasped={rec['grasped'].any()} success={rec['success'].any()}", flush=True)
-        env.close()
+    with ProcessPoolExecutor(len(args.tasks), mp_context=get_context("spawn")) as pool:
+        jobs = [pool.submit(run_task, t, getattr(args, "episodes", []), plans, getattr(args, "perturb", 0.0)) for t in args.tasks]
+        for job in jobs:
+            out |= job.result()
     np.savez_compressed(args.out, **out)
 
 
