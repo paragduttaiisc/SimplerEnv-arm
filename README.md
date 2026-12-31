@@ -111,13 +111,9 @@ python arm/parity.py compare x86.npz arm.npz
 
 ## How it works
 
-```mermaid
-flowchart LR
-    task["SimplerEnv<br/>ManiSkill2 (unchanged)"] --> sapien["SAPIEN 2.2.2<br/>built from source"]
-    sapien --> physx["PhysX 4.1.1<br/>x86 code path"]
-    sapien --> render["Vulkan renderer<br/>+ OptiX denoiser"]
-    physx --> sse["sse2neon<br/>+ Intel estimate tables"]
-```
+![SimplerEnv calls SAPIEN 2.2.2, which uses PhysX 4.1.1 through sse2neon, and the Vulkan renderer with the OptiX denoiser](docs/images/how_it_works.svg)
+
+**Why not SAPIEN 3?** It has official ARM wheels ([3.0.3 on its GitHub releases page](https://github.com/haosulab/SAPIEN/releases/tag/3.0.3)), but it uses PhysX 5 and a different API. The original SimplerEnv would have to be ported to it, and scores would have to be validated again. Building 2.2.2 keeps results comparable with x86. If you prefer SAPIEN 3, ManiSkill3 has its own versions of the four WidowX tasks; they were not tested here.
 
 <details>
 <summary><b>What had to change, and why</b></summary>
