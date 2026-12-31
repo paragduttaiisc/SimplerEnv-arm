@@ -28,7 +28,7 @@ export CFLAGS="-fPIC -ffp-contract=off"
 export CXXFLAGS="$CFLAGS -isystem $CONDA_PREFIX/include -isystem $CONDA_PREFIX/include/eigen3"
 export LDFLAGS="-L$CONDA_PREFIX/lib -Wl,-rpath,$CONDA_PREFIX/lib -Wl,-rpath-link,$CONDA_PREFIX/lib"
 export VULKAN_SDK=$CONDA_PREFIX CMAKE_PREFIX_PATH=$CONDA_PREFIX CMAKE_GENERATOR=Ninja
-export GIT_TERMINAL_PROMPT=0
+export GIT_TERMINAL_PROMPT=0 GIT_LFS_SKIP_SMUDGE=1 # KTX keeps only test images in LFS
 
 fetch() { # name url tag
   [ -d "$SRC/$1/.git" ] || git -c advice.detachedHead=false clone -q --depth 1 -b "$3" "$2" "$SRC/$1"
