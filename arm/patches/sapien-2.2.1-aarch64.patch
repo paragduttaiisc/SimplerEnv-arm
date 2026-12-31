@@ -1,5 +1,5 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 3349907d..7ee3fdb1 100644
+index 3349907d..75f77933 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -12,6 +12,9 @@ option(SAPIEN_PROFILE "Build SAPIEN with easy_profiler" OFF)
@@ -12,6 +12,22 @@ index 3349907d..7ee3fdb1 100644
  
  if (${SAPIEN_PROFILE})
      message("-- Profiler On")
+@@ -44,13 +47,13 @@ endif()
+ 
+ if (CMAKE_BUILD_TYPE STREQUAL "Debug")
+     message("-- DEBUG Build")
+-    set(CMAKE_CXX_FLAGS ${CMAKE_CXX_FLAGS_DEBUG})
++    set(CMAKE_CXX_FLAGS "$ENV{SAPIEN_CXX_FLAGS} ${CMAKE_CXX_FLAGS_DEBUG}")
+     add_definitions(-DVK_VALIDATION)
+     add_definitions(-DVK_CORE_LOGGING)
+     add_definitions(-D_DEBUG)
+ else ()
+     message("-- RELEASE Build")
+-    set(CMAKE_CXX_FLAGS ${CMAKE_CXX_FLAGS_RELEASE})
++    set(CMAKE_CXX_FLAGS "$ENV{SAPIEN_CXX_FLAGS} ${CMAKE_CXX_FLAGS_RELEASE}")
+     add_definitions(-DNDEBUG)
+ endif ()
+ 
 @@ -73,10 +76,13 @@ set(PINOCCHIO_LIBRARY ${pinocchio_LIBRARIES} ${Boost_LIBRARIES} urdfdom_model)
  add_definitions(-DPINOCCHIO_URDFDOM_TYPEDEF_SHARED_PTR)
  add_definitions(-DPINOCCHIO_WITH_URDFDOM)
@@ -181,10 +197,10 @@ index 57aed03d..4cab943e 100644
 +#endif
  }
 diff --git a/setup.py b/setup.py
-index d9ede856..84b66235 100644
+index d9ede856..20685ae1 100644
 --- a/setup.py
 +++ b/setup.py
-@@ -62,8 +62,11 @@ class CMakeBuild(build_ext):
+@@ -62,8 +62,12 @@ class CMakeBuild(build_ext):
          else:
              cmake_args += ['-DSAPIEN_CUDA=OFF']
  
@@ -194,10 +210,11 @@ index d9ede856..84b66235 100644
          cmake_args += ['-DCMAKE_BUILD_TYPE=' + cfg]
 -        build_args += ['--', '-j4']
 +        build_args += ['--', '-j' + os.environ.get("SAPIEN_BUILD_JOBS", "4")]
++        build_args += os.environ.get("SAPIEN_BUILD_ARGS", "").split()
  
          env = os.environ.copy()
          env['CXXFLAGS'] = '{} -DVERSION_INFO=\\"{}\\"'.format(env.get('CXXFLAGS', ''),
-@@ -150,9 +153,11 @@ class CMakeBuild(build_ext):
+@@ -150,9 +154,11 @@ class CMakeBuild(build_ext):
  
          def copy_system_header(name):
              system_include_path = ['/usr/local/include', '/usr/include']
