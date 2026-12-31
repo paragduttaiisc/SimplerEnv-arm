@@ -220,6 +220,8 @@ def run_task(
         if task in WIDOWX:
             layouts = env.unwrapped._xy_configs
             layouts[:] = [xy + rng.uniform(-perturb, perturb, np.shape(xy)) for xy in layouts]
+        elif perturb:
+            env.unwrapped.scene_table_height += perturb  # objects are dropped from a height relative to this
         for key in sorted(k for k in plans if k.startswith(task + "/")):
             actions = plans[key].copy()
             actions[:, :6] += rng.uniform(-perturb, perturb, actions[:, :6].shape)
@@ -245,7 +247,7 @@ def main() -> None:
         "--perturb",
         type=float,
         default=0.0,
-        help="half-width of the uniform noise on the arm actions and WidowX object positions",
+        help="size of the noise on arm actions, WidowX object positions and Google drop heights",
     )
     q.add_argument("--out", type=Path, required=True)
     q.add_argument("--workers", type=int, default=4, help="simulator processes at a time")
