@@ -1,0 +1,21 @@
+# ManiSkill2_real2sim's requirements, with the versions tested on aarch64. SAPIEN comes from arm/build_sapien.sh.
+numpy==1.26.4
+scipy==1.17.1
+gymnasium==0.29.1
+h5py==3.16.0
+pyyaml==6.0.5
+tqdm==4.70.2
+GitPython==3.2.1
+tabulate==0.10.0
+gdown==7.0.1
+transforms3d==0.4.2
+opencv-python==4.11.0.86
+imageio==2.39.0
+imageio-ffmpeg==0.8.2
+trimesh==5.2.6
+rtree==1.4.1
+ruckig==0.19.4
+requests==2.34.2
+# used by SimplerEnv's own evaluation scripts
+matplotlib==3.11.2
+mediapy==1.2.7

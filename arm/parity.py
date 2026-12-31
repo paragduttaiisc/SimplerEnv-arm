@@ -126,7 +126,10 @@ def distances(a: Any, b: Any, key: str, name: str) -> tuple[np.ndarray, np.ndarr
 
 def compare(a: Any, b: Any, verbose: bool) -> None:
     print(f"A: {a['host']}   B: {b['host']}")
-    keys = sorted({k.rsplit("/", 1)[0] for k in a.files if k.endswith("/ee")} & {k.rsplit("/", 1)[0] for k in b.files if k.endswith("/ee")})
+    keys = sorted(
+        {k.rsplit("/", 1)[0] for k in a.files if k.endswith("/ee")}
+        & {k.rsplit("/", 1)[0] for k in b.files if k.endswith("/ee")}
+    )
     groups = {t: [k for k in keys if k.startswith(t + "/")] for t in TASKS}
     if verbose:
         groups |= {k: [k] for k in keys}
@@ -139,7 +142,9 @@ def compare(a: Any, b: Any, verbose: bool) -> None:
         for k in ks:
             diff = np.abs(a[f"{k}/images"][0].astype(np.float64) - b[f"{k}/images"][0].astype(np.float64))
             mse = np.mean(diff**2)
-            rows.append((diff.mean(), np.mean(diff.max(-1) > 8), diff.max(), 10 * np.log10(255**2 / mse) if mse else np.inf))
+            rows.append(
+                (diff.mean(), np.mean(diff.max(-1) > 8), diff.max(), 10 * np.log10(255**2 / mse) if mse else np.inf)
+            )
         r = np.array(rows)
         print(f"{name:34s} {r[:, 0].max():9.4f} {r[:, 1].max():9.4%} {r[:, 2].max():4.0f} {r[:, 3].min():8.1f}")
 
@@ -158,11 +163,16 @@ def compare(a: Any, b: Any, verbose: bool) -> None:
     for name, ks in groups.items():
         x, y = (np.array([outcome(d, k) for k in ks]) for d in (a, b))
         ms = [1000 * np.median(np.concatenate([d[f"{k}/seconds"] for k in ks])) for d in (a, b)]
-        cells = [f"{x[:, i].sum()}/{y[:, i].sum()}" for i in range(3)] + [f"{(x == y).all(1).sum()}/{len(ks)}", f"{ms[0]:.0f}/{ms[1]:.0f}"]
+        cells = [f"{x[:, i].sum()}/{y[:, i].sum()}" for i in range(3)] + [
+            f"{(x == y).all(1).sum()}/{len(ks)}",
+            f"{ms[0]:.0f}/{ms[1]:.0f}",
+        ]
         print(f"{name:34s} " + " ".join(f"{c:>9s}" for c in cells))
 
 
-def run_task(task: str, episodes: list[int], plans: dict[str, np.ndarray] | None, perturb: float) -> dict[str, np.ndarray]:
+def run_task(
+    task: str, episodes: list[int], plans: dict[str, np.ndarray] | None, perturb: float
+) -> dict[str, np.ndarray]:
     env = make(task)
     out: dict[str, np.ndarray] = {}
     if plans is None:
@@ -204,7 +214,10 @@ def main() -> None:
     plans = None if args.mode == "actions" else dict(np.load(args.actions))
     out: dict[str, Any] = {"host": f"{platform.node()} {platform.machine()}"}
     with ProcessPoolExecutor(len(args.tasks), mp_context=get_context("spawn")) as pool:
-        jobs = [pool.submit(run_task, t, getattr(args, "episodes", []), plans, getattr(args, "perturb", 0.0)) for t in args.tasks]
+        jobs = [
+            pool.submit(run_task, t, getattr(args, "episodes", []), plans, getattr(args, "perturb", 0.0))
+            for t in args.tasks
+        ]
         for job in jobs:
             out |= job.result()
     np.savez_compressed(args.out, **out)
