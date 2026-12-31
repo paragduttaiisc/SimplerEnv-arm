@@ -131,7 +131,7 @@ sapien() {
   local simsense=OFF
   if [ -x "$CUDA_PATH/bin/nvcc" ]; then
     simsense=ON
-    export CUDACXX=$CUDA_PATH/bin/nvcc CUDAHOSTCXX=$CXX CUDAFLAGS=-fPIC
+    export CUDACXX=$CUDA_PATH/bin/nvcc CUDAHOSTCXX=$CXX CUDAFLAGS="-fPIC -I$(python -c 'import sysconfig; print(sysconfig.get_path("include"))')"
   fi
   if [ ! -e "$CUDA_PATH/lib64/libcudart_static.a" ]; then
     echo "No CUDA toolkit at '$CUDA_PATH': building without the ray tracing denoiser" >&2
