@@ -1,4 +1,4 @@
-"""Check that two machines simulate SimplerEnv's WidowX tasks the same way.
+"""Check that two machines simulate SimplerEnv's tasks the same way.
 
     python arm/parity.py actions --out actions.npz                       # once, on the reference machine
     python arm/parity.py record --actions actions.npz --out x86.npz      # on each machine
@@ -25,8 +25,21 @@ from typing import Any
 
 import numpy as np
 
-TASKS = ["widowx_carrot_on_plate", "widowx_put_eggplant_in_basket", "widowx_spoon_on_towel", "widowx_stack_cube"]
-POSES = ("ee", "source", "target")
+WIDOWX = ["widowx_carrot_on_plate", "widowx_put_eggplant_in_basket", "widowx_spoon_on_towel", "widowx_stack_cube"]
+GOOGLE = [
+    "google_robot_pick_horizontal_coke_can",
+    "google_robot_pick_vertical_coke_can",
+    "google_robot_pick_standing_coke_can",
+    "google_robot_pick_object",
+    "google_robot_move_near_v0",
+    "google_robot_move_near_v1",
+    "google_robot_open_drawer",
+    "google_robot_close_drawer",
+    "google_robot_place_in_closed_drawer",
+    "google_robot_place_apple_in_closed_top_drawer",
+]
+SETS = {"widowx": WIDOWX, "google": GOOGLE}
+POSES = ("ee", "source", "target", "drawer")
 
 
 def pose(p: Any) -> np.ndarray:
@@ -50,40 +63,59 @@ def image(env: Any, obs: dict[str, Any]) -> np.ndarray:
     return np.asarray(get_image_from_maniskill2_obs_dict(env, obs))
 
 
+def bodies(raw: Any) -> dict[str, Any]:
+    """The objects that matter in this task: what to move, where to, and the drawer."""
+    names = {"source": ("episode_source_obj", "obj"), "target": ("episode_target_obj",), "drawer": ("drawer_obj",)}
+    found = {
+        k: next((getattr(raw, a) for a in attrs if getattr(raw, a, None) is not None), None)
+        for k, attrs in names.items()
+    }
+    return {k: v for k, v in found.items() if v is not None}
+
+
 def state(env: Any) -> dict[str, np.ndarray]:
     raw = env.unwrapped
-    return {
-        "ee": pose(raw.agent.ee_pose),
-        "source": pose(raw.episode_source_obj.pose),
-        "target": pose(raw.episode_target_obj.pose),
-        "qpos": np.asarray(raw.agent.robot.get_qpos(), dtype=np.float64),
-    }
+    out = {k: pose(body.pose) for k, body in bodies(raw).items()}
+    return out | {"ee": pose(raw.agent.ee_pose), "qpos": np.asarray(raw.agent.robot.get_qpos(), dtype=np.float64)}
 
 
-def scripted_actions(env: Any, episode: int) -> np.ndarray:
-    """Reach above the source object, grasp, lift, move above the target and release."""
+def scripted_plan(raw: Any, is_google: bool) -> list[tuple[np.ndarray, float, int]]:
+    """Waypoints as (goal xyz in the world, gripper command, steps)."""
+    # WidowX commands the finger position (1 = open); the Google robot commands a change (1 = close further).
+    opened, closed = (-1.0, 1.0) if is_google else (1.0, -1.0)
+    found = bodies(raw)
+    if "source" not in found:  # drawer tasks: push against the drawer front, close the gripper and pull back
+        front = found["drawer"].pose.transform(found["drawer"].cmass_local_pose).p
+        far, near = front + [0.35, 0, 0], front + [0.12, 0, 0]
+        return [(far, opened, 14), (near, opened, 14), (near, closed, 4), (far, closed, 14)]
+    grasp = found["source"].pose.p
+    goal = found.get("target", found.get("drawer"))
+    place = grasp + [0.1, 0.1, 0] if goal is None else goal.pose.p
+    over = np.array([place[0], place[1], grasp[2] + 0.12])
+    return [
+        (grasp + [0, 0, 0.08], opened, 9),
+        (grasp + [0, 0, 0.005], opened, 7),
+        (grasp + [0, 0, 0.005], closed, 4),
+        (grasp + [0, 0, 0.12], closed, 7),
+        (over, closed, 12),
+        (over - [0, 0, 0.07], closed, 5),
+        (over - [0, 0, 0.07], opened, 4),
+        (over, opened, 4),
+    ]
+
+
+def scripted_actions(env: Any, episode: int, is_google: bool) -> np.ndarray:
+    """Actions of a simple controller that sees the simulator state."""
     reset(env, episode)
     raw = env.unwrapped
-    grasp = raw.episode_source_obj.pose.p
-    place = raw.episode_target_obj.pose.p
     base = raw.agent.robot.pose.inv()
-    # (goal xyz in the world, gripper command, steps)
-    plan = [
-        (grasp + [0, 0, 0.08], 1.0, 9),
-        (grasp + [0, 0, 0.005], 1.0, 7),
-        (grasp + [0, 0, 0.005], -1.0, 4),
-        (grasp + [0, 0, 0.12], -1.0, 7),
-        (np.array([place[0], place[1], grasp[2] + 0.12]), -1.0, 12),
-        (np.array([place[0], place[1], grasp[2] + 0.05]), -1.0, 5),
-        (np.array([place[0], place[1], grasp[2] + 0.05]), 1.0, 4),
-        (np.array([place[0], place[1], grasp[2] + 0.12]), 1.0, 4),
-    ]
+    limit = 0.06 if is_google else 0.03
     actions = []
-    for goal, gripper, steps in plan:
+    for goal, gripper, steps in scripted_plan(raw, is_google):
         for _ in range(steps):
             here = base.transform(raw.agent.ee_pose).p
             there = base.to_transformation_matrix() @ np.append(goal, 1.0)
-            delta = np.clip((there[:3] - here) * 0.7, -0.03, 0.03)
+            delta = np.clip((there[:3] - here) * 0.7, -limit, limit)
             action = np.concatenate([delta, np.zeros(3), [gripper]]).astype(np.float32)
             env.step(action)
             actions.append(action)
@@ -99,7 +131,7 @@ def record(env: Any, episode: int, actions: np.ndarray) -> dict[str, np.ndarray]
         seconds.append(time.perf_counter() - start)
         states.append(state(env))
         success.append(bool(done))
-        grasped.append(bool(info["is_src_obj_grasped"]))
+        grasped.append(bool(info.get("is_src_obj_grasped", info.get("is_grasped", False))))
     out = {k: np.stack([s[k] for s in states]) for k in states[0]}
     return out | {
         "images": first[None],
@@ -131,13 +163,14 @@ def compare(a: Any, b: Any, verbose: bool) -> None:
         {k.rsplit("/", 1)[0] for k in a.files if k.endswith("/ee")}
         & {k.rsplit("/", 1)[0] for k in b.files if k.endswith("/ee")}
     )
-    groups = {t: [k for k in keys if k.startswith(t + "/")] for t in TASKS}
+    groups = {t: [k for k in keys if k.startswith(t + "/")] for t in WIDOWX + GOOGLE}
     if verbose:
         groups |= {k: [k] for k in keys}
     groups = {name: ks for name, ks in groups.items() if ks}
+    shown = [p for p in POSES if any(f"{k}/{p}" in a.files for k in keys)]
 
     print("\nFirst image after reset, 0-255 levels (worst episode)")
-    print(f"{'':34s} {'mean diff':>9s} {'pixels >8':>9s} {'max':>4s} {'PSNR dB':>8s}")
+    print(f"{'':46s} {'mean diff':>9s} {'pixels >8':>9s} {'max':>4s} {'PSNR dB':>8s}")
     for name, ks in groups.items():
         rows = []
         for k in ks:
@@ -147,20 +180,23 @@ def compare(a: Any, b: Any, verbose: bool) -> None:
                 (diff.mean(), np.mean(diff.max(-1) > 8), diff.max(), 10 * np.log10(255**2 / mse) if mse else np.inf)
             )
         r = np.array(rows)
-        print(f"{name:34s} {r[:, 0].max():9.4f} {r[:, 1].max():9.4%} {r[:, 2].max():4.0f} {r[:, 3].min():8.1f}")
+        print(f"{name:46s} {r[:, 0].max():9.4f} {r[:, 1].max():9.4%} {r[:, 2].max():4.0f} {r[:, 3].min():8.1f}")
 
     for label, pick in (("after reset", lambda v: v[0]), ("largest over the episode", np.max)):
         print(f"\nPose difference {label}: median / worst episode")
-        print(f"{'':34s} " + " ".join(f"{p + ' mm':>19s} {p + ' deg':>17s}" for p in POSES))
+        print(f"{'':46s} " + " ".join(f"{p + ' mm':>19s} {p + ' deg':>17s}" for p in shown))
         for name, ks in groups.items():
             cells = []
-            for p in POSES:
+            for p in shown:
+                if f"{ks[0]}/{p}" not in a.files:
+                    cells.append(f"{'-':>37s}")
+                    continue
                 mm, deg = np.array([[pick(v) for v in distances(a, b, k, p)] for k in ks]).T
                 cells.append(f"{np.median(mm):8.4f} / {mm.max():8.4f} {np.median(deg):7.3f} / {deg.max():7.3f}")
-            print(f"{name:34s} " + " ".join(cells))
+            print(f"{name:46s} " + " ".join(cells))
 
     print("\nOutcomes A/B, number of episodes; 'same' = episodes where all three agree; median step time in ms")
-    print(f"{'':34s} {'grasped':>9s} {'success':>9s} {'at end':>9s} {'same':>9s} {'step':>9s}")
+    print(f"{'':46s} {'grasped':>9s} {'success':>9s} {'at end':>9s} {'same':>9s} {'step':>9s}")
     for name, ks in groups.items():
         x, y = (np.array([outcome(d, k) for k in ks]) for d in (a, b))
         ms = [1000 * np.median(np.concatenate([d[f"{k}/seconds"] for k in ks])) for d in (a, b)]
@@ -168,7 +204,7 @@ def compare(a: Any, b: Any, verbose: bool) -> None:
             f"{(x == y).all(1).sum()}/{len(ks)}",
             f"{ms[0]:.0f}/{ms[1]:.0f}",
         ]
-        print(f"{name:34s} " + " ".join(f"{c:>9s}" for c in cells))
+        print(f"{name:46s} " + " ".join(f"{c:>9s}" for c in cells))
 
 
 def run_task(
@@ -178,11 +214,12 @@ def run_task(
     out: dict[str, np.ndarray] = {}
     if plans is None:
         for episode in episodes:
-            out[f"{task}/{episode:02d}"] = scripted_actions(env, episode)
+            out[f"{task}/{episode:02d}"] = scripted_actions(env, episode, task in GOOGLE)
     else:
         rng = np.random.default_rng(0)
-        layouts = env.unwrapped._xy_configs
-        layouts[:] = [xy + rng.uniform(-perturb, perturb, np.shape(xy)) for xy in layouts]
+        if task in WIDOWX:
+            layouts = env.unwrapped._xy_configs
+            layouts[:] = [xy + rng.uniform(-perturb, perturb, np.shape(xy)) for xy in layouts]
         for key in sorted(k for k in plans if k.startswith(task + "/")):
             actions = plans[key].copy()
             actions[:, :6] += rng.uniform(-perturb, perturb, actions[:, :6].shape)
@@ -197,16 +234,21 @@ def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="mode", required=True)
     q = sub.add_parser("actions")
-    q.add_argument("--episodes", type=int, nargs="+", default=list(range(24)), help="24 = every distinct layout")
-    q.add_argument("--tasks", nargs="+", default=TASKS)
+    q.add_argument("--set", choices=SETS, default="widowx", help="which tasks")
+    q.add_argument("--tasks", nargs="+", default=[], help="these tasks instead of a whole set")
+    q.add_argument("--episodes", type=int, nargs="+", default=list(range(24)), help="WidowX has 24 distinct layouts")
     q.add_argument("--out", type=Path, required=True)
+    q.add_argument("--workers", type=int, default=4, help="simulator processes at a time")
     q = sub.add_parser("record")
     q.add_argument("--actions", type=Path, required=True)
     q.add_argument(
-        "--perturb", type=float, default=0.0, help="half-width of the uniform noise on object positions and arm actions"
+        "--perturb",
+        type=float,
+        default=0.0,
+        help="half-width of the uniform noise on the arm actions and WidowX object positions",
     )
-    q.add_argument("--tasks", nargs="+", default=TASKS)
     q.add_argument("--out", type=Path, required=True)
+    q.add_argument("--workers", type=int, default=4, help="simulator processes at a time")
     q = sub.add_parser("compare")
     q.add_argument("files", type=Path, nargs=2)
     q.add_argument("--verbose", action="store_true", help="also list every episode")
@@ -216,15 +258,16 @@ def main() -> None:
         a, b = (np.load(f) for f in args.files)
         compare(a, b, args.verbose)
         return
-    plans = None if args.mode == "actions" else dict(np.load(args.actions))
     out: dict[str, Any] = {"host": f"{platform.node()} {platform.machine()}"}
-    with ProcessPoolExecutor(len(args.tasks), mp_context=get_context("spawn")) as pool:
-        jobs = [
-            pool.submit(run_task, t, getattr(args, "episodes", []), plans, getattr(args, "perturb", 0.0))
-            for t in args.tasks
-        ]
-        for job in jobs:
-            out |= job.result()
+    if args.mode == "actions":
+        jobs = [(t, args.episodes, None, 0.0) for t in args.tasks or SETS[args.set]]
+    else:
+        plans = dict(np.load(args.actions))
+        jobs = [(t, [], plans, args.perturb) for t in sorted({k.split("/")[0] for k in plans if "/" in k})]
+    # one process per task: SAPIEN keeps its first renderer settings for the life of the process
+    with ProcessPoolExecutor(args.workers, mp_context=get_context("spawn"), max_tasks_per_child=1) as pool:
+        for result in pool.map(run_task, *zip(*jobs, strict=True)):
+            out |= result
     np.savez_compressed(args.out, **out)
 
 

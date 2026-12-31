@@ -1,18 +1,19 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 3349907d..75f77933 100644
+index 3349907d..743b4a9d 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -12,6 +12,9 @@ option(SAPIEN_PROFILE "Build SAPIEN with easy_profiler" OFF)
+@@ -12,6 +12,10 @@ option(SAPIEN_PROFILE "Build SAPIEN with easy_profiler" OFF)
  option(SAPIEN_DEBUG_VIEWER "Build debug viewer for debugging renderer in C++" OFF)
  option(SAPIEN_CUDA "Enable SAPIEN CUDA functionalities, including dlpack, CUDA buffer, denoiser, and simsense" ON)
  option(SAPIEN_KUAFU "Build Kuafu ray tracer" ON)
++option(SAPIEN_SIMSENSE "Build the simsense stereo matcher, which needs SAPIEN_CUDA and nvcc" ON)
 +option(SAPIEN_SERVER "Build the gRPC render server and client" ON)
 +option(SAPIEN_COACD "Build the bundled CoACD convex decomposition" ON)
 +set(SAPIEN_PHYSX_LIB_DIR "" CACHE PATH "Directory with the PhysX static libraries (default: ../PhysX/physx/bin/linux.clang/<config>)")
  
  if (${SAPIEN_PROFILE})
      message("-- Profiler On")
-@@ -44,13 +47,13 @@ endif()
+@@ -44,13 +48,13 @@ endif()
  
  if (CMAKE_BUILD_TYPE STREQUAL "Debug")
      message("-- DEBUG Build")
@@ -28,7 +29,7 @@ index 3349907d..75f77933 100644
      add_definitions(-DNDEBUG)
  endif ()
  
-@@ -73,10 +76,13 @@ set(PINOCCHIO_LIBRARY ${pinocchio_LIBRARIES} ${Boost_LIBRARIES} urdfdom_model)
+@@ -73,10 +77,13 @@ set(PINOCCHIO_LIBRARY ${pinocchio_LIBRARIES} ${Boost_LIBRARIES} urdfdom_model)
  add_definitions(-DPINOCCHIO_URDFDOM_TYPEDEF_SHARED_PTR)
  add_definitions(-DPINOCCHIO_WITH_URDFDOM)
  
@@ -45,7 +46,7 @@ index 3349907d..75f77933 100644
  
  if (${BUILD_DEBUG_VIEWER})
      add_definitions(-D_DEBUG_VIEWER)
-@@ -93,7 +99,9 @@ include_directories(
+@@ -93,7 +100,9 @@ include_directories(
      )
  
  # Link directory outside the project
@@ -56,7 +57,7 @@ index 3349907d..75f77933 100644
      if (CMAKE_BUILD_TYPE STREQUAL "Debug")
          link_directories("${CMAKE_CURRENT_SOURCE_DIR}/../PhysX/physx/bin/linux.clang/checked")
      else ()
-@@ -110,9 +118,13 @@ endif ()
+@@ -110,9 +119,13 @@ endif ()
  add_subdirectory("3rd_party/pybind11")
  add_subdirectory("3rd_party/tinyxml2")
  add_subdirectory("3rd_party/sapien-vulkan-2" EXCLUDE_FROM_ALL)
@@ -73,7 +74,16 @@ index 3349907d..75f77933 100644
  
  if (${SAPIEN_KUAFU})
      add_subdirectory("3rd_party/kuafu" EXCLUDE_FROM_ALL)
-@@ -148,6 +160,12 @@ endif ()
+@@ -137,7 +150,7 @@ if (${SAPIEN_KUAFU})
+ endif()
+ 
+ 
+-if (${SAPIEN_CUDA})
++if (${SAPIEN_CUDA} AND ${SAPIEN_SIMSENSE})
+     include_directories("3rd_party/simsense/include")
+     add_subdirectory("3rd_party/simsense" EXCLUDE_FROM_ALL)
+     set_target_properties(simsense PROPERTIES LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/lib")
+@@ -148,6 +161,12 @@ endif ()
  link_directories("$ENV{VULKAN_SDK}/lib")
  
  file(GLOB_RECURSE PROJECT_SRC "src/*.h" "src/*.cpp" "src/*.cc")
@@ -86,7 +96,7 @@ index 3349907d..75f77933 100644
  add_library(sapien SHARED ${PROJECT_SRC})
  
  
-@@ -166,11 +184,10 @@ else ()
+@@ -166,11 +185,10 @@ else ()
              libPhysXCharacterKinematic_static_64.a libPhysXCommon_static_64.a
              libPhysXCooking_static_64.a libPhysXExtensions_static_64.a
              libPhysXFoundation_static_64.a libPhysXPvdSDK_static_64.a

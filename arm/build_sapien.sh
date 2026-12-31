@@ -7,7 +7,8 @@
 #
 # Every dependency is pinned to the version in SAPIEN's own docker/Dockerfile and is installed into the
 # active conda env. The wheel links against that env, so it is not portable to other machines.
-# Left out: CUDA interop, the OptiX denoiser, Kuafu, the gRPC render server and CoACD.
+# With a CUDA toolkit at CUDA_PATH (default /usr/local/cuda), the OptiX denoiser is built too; the Google robot drawer
+# tasks need it. Left out: Kuafu, the gRPC render server, CoACD and the stereo depth sensor.
 set -euo pipefail
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -127,9 +128,13 @@ sapien() {
     echo '__version__="2.2.2"' > python/py_package/version.py
     touch "$WORK/sapien-patched.done"
   fi
-  unset CUDA_PATH
+  export CUDA_PATH=${CUDA_PATH-/usr/local/cuda}
+  if [ ! -e "$CUDA_PATH/lib64/libcudart_static.a" ]; then
+    echo "No CUDA toolkit at '$CUDA_PATH': building without the ray tracing denoiser" >&2
+    unset CUDA_PATH
+  fi
   # SAPIEN's CMake files overwrite CXXFLAGS, so the patches read these flags from SAPIEN_CXX_FLAGS instead.
-  SAPIEN_BUNDLE_RPATH="\$ORIGIN:$CONDA_PREFIX/lib" SAPIEN_CXX_FLAGS=$CXXFLAGS SAPIEN_BUILD_JOBS=$JOBS SAPIEN_BUILD_ARGS="-k 0" SAPIEN_CMAKE_ARGS="-DSAPIEN_SERVER=OFF -DSAPIEN_COACD=OFF -DSAPIEN_PHYSX_LIB_DIR=$WORK/physx-lib \
+  SAPIEN_BUNDLE_RPATH="\$ORIGIN:$CONDA_PREFIX/lib" SAPIEN_CXX_FLAGS=$CXXFLAGS SAPIEN_BUILD_JOBS=$JOBS SAPIEN_BUILD_ARGS="-k 0" SAPIEN_CMAKE_ARGS="-DSAPIEN_SERVER=OFF -DSAPIEN_COACD=OFF -DSAPIEN_SIMSENSE=OFF -DSAPIEN_PHYSX_LIB_DIR=$WORK/physx-lib \
     -DCMAKE_MODULE_PATH=$repo/cmake -DVulkan_LIBRARY=$VULKAN_LIB -DVulkan_INCLUDE_DIR=$CONDA_PREFIX/include" \
     nice python setup.py --no-kuafu bdist_wheel --dist-dir "$WORK/dist" >"$LOG/sapien.log" 2>&1 \
     || { echo "FAIL sapien (see $LOG/sapien.log)"; exit 1; }
