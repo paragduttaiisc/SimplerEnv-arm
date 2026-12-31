@@ -59,6 +59,11 @@ physx() { # jobs
   touch "$WORK/physx.done"
 }
 
+easy_profiler_headers() { # the renderer includes them; without BUILD_WITH_EASY_PROFILER every macro is empty
+  fetch easy_profiler https://github.com/yse/easy_profiler v2.1.0
+  cp -r "$SRC/easy_profiler/easy_profiler_core/include/easy" "$CONDA_PREFIX/include/"
+}
+
 PIDS=() NAMES=()
 bg() { local n=$1; shift; ("$@") >"$LOG/$n.log" 2>&1 & PIDS+=($!); NAMES+=("$n"); }
 join() {
@@ -83,6 +88,7 @@ deps1() {
   bg spdlog dep spdlog https://github.com/gabime/spdlog v1.8.2 1 -DSPDLOG_BUILD_EXAMPLE=OFF
   bg glfw dep glfw https://github.com/glfw/glfw 3.3.3 1 -DGLFW_BUILD_DOCS=OFF -DGLFW_BUILD_EXAMPLES=OFF \
     -DGLFW_BUILD_TESTS=OFF -DBUILD_SHARED_LIBS=ON
+  bg easy_profiler easy_profiler_headers
   bg vulkan_headers dep vulkan_headers https://github.com/KhronosGroup/Vulkan-Headers v1.3.224 1
   join
 }

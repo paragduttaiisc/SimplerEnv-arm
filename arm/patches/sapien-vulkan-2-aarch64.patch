@@ -17,3 +17,78 @@ index 9bf35f0..00d0c1c 100644
    add_definitions(-DNDEBUG)
  endif ()
  
+diff --git a/include/svulkan2/renderer/rt_renderer.h b/include/svulkan2/renderer/rt_renderer.h
+index 1a61657..6a8782d 100644
+--- a/include/svulkan2/renderer/rt_renderer.h
++++ b/include/svulkan2/renderer/rt_renderer.h
+@@ -169,13 +169,12 @@ private:
+ 
+   vk::UniqueFence mSceneAccessFence;
+ 
+-#ifdef SVULKAN2_CUDA_INTEROP
++  // Always null when built without SVULKAN2_CUDA_INTEROP
+   std::shared_ptr<class DenoiserOptix>
+       mDenoiser; // HACK: use shared_ptr to avoid including denoiser.h
+   std::string mDenoiseColorName;
+   std::string mDenoiseAlbedoName;
+   std::string mDenoiseNormalName;
+-#endif
+ };
+ 
+ } // namespace renderer
+diff --git a/src/renderer/rt_renderer.cpp b/src/renderer/rt_renderer.cpp
+index 24c2f3f..2c63c37 100644
+--- a/src/renderer/rt_renderer.cpp
++++ b/src/renderer/rt_renderer.cpp
+@@ -129,12 +129,14 @@ void RTRenderer::prepareRender(scene::Camera &camera) {
+     prepareScene();
+     preparePostprocessing();
+ 
++#ifdef SVULKAN2_CUDA_INTEROP
+     if (mDenoiser) {
+       if (static_cast<int>(mDenoiser->getWidth()) != mWidth ||
+           static_cast<int>(mDenoiser->getHeight()) != mHeight) {
+         mDenoiser->allocate(mWidth, mHeight);
+       }
+     }
++#endif
+ 
+     mSceneVersion = scene->getVersion();
+   }
+@@ -669,11 +671,13 @@ void RTRenderer::render(scene::Camera &camera,
+   mContext->getQueue().submit(mRenderCommandBuffer.get(), {}, {}, {},
+                               mSceneAccessFence.get());
+ 
++#ifdef SVULKAN2_CUDA_INTEROP
+   if (mDenoiser) {
+     mDenoiser->denoise(mRenderImages.at(mDenoiseColorName)->getImage(),
+                        &mRenderImages.at(mDenoiseAlbedoName)->getImage(),
+                        &mRenderImages.at(mDenoiseNormalName)->getImage());
+   }
++#endif
+   mContext->getQueue().submit(mPostprocessCommandBuffer.get(), waitSemaphores,
+                               waitStages, signalSemaphores, fence);
+ }
+@@ -696,11 +700,13 @@ void RTRenderer::render(
+   prepareRender(camera);
+ 
+   mContext->getQueue().submit(mRenderCommandBuffer.get(), {}, {}, {}, {});
++#ifdef SVULKAN2_CUDA_INTEROP
+   if (mDenoiser) {
+     mDenoiser->denoise(mRenderImages.at(mDenoiseColorName)->getImage(),
+                        &mRenderImages.at(mDenoiseAlbedoName)->getImage(),
+                        &mRenderImages.at(mDenoiseNormalName)->getImage());
+   }
++#endif
+   mContext->getQueue().submit(mPostprocessCommandBuffer.get(), waitSemaphores,
+                               waitStageMasks, waitValues, signalSemaphores,
+                               signalValues, {});
+@@ -824,6 +830,8 @@ void RTRenderer::enableDenoiser(std::string const &colorName,
+     mDenoiseAlbedoName = albedoName;
+     mDenoiseNormalName = normalName;
+   }
++#else
++  log::error("Built without CUDA: the ray tracing denoiser is not available");
+ #endif
+ }
+ 
