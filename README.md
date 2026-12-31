@@ -1,328 +1,174 @@
-# SimplerEnv: Simulated Manipulation Policy Evaluation Environments for Real Robot Setups
+<div align="center">
 
-> **ARM Linux port.** This fork runs SimplerEnv natively on aarch64 (tested on an NVIDIA GB10) by building SAPIEN 2.2.2 from
-> source. Install steps, changes and a comparison with x86 are in [docs/ARM.md](docs/ARM.md). It is based on
-> [allenzren/SimplerEnv](https://github.com/allenzren/SimplerEnv), a fork of
-> [simpler-env/SimplerEnv](https://github.com/simpler-env/SimplerEnv), and is not affiliated with either.
+# SimplerEnv on ARM
 
-[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/simpler-env/SimplerEnv/blob/main/example.ipynb)
+**Evaluate robot manipulation policies in [SimplerEnv](https://github.com/simpler-env/SimplerEnv), natively on ARM Linux.**
 
-![](./images/teaser.png)
+[![Platform](https://img.shields.io/badge/platform-Linux%20aarch64-0091BD?logo=arm&logoColor=white)](docs/ARM.md) [![Tested on](https://img.shields.io/badge/tested%20on-NVIDIA%20GB10-76B900?logo=nvidia&logoColor=white)](docs/ARM.md) [![SAPIEN](https://img.shields.io/badge/SAPIEN-2.2.2-orange)](https://github.com/haosulab/SAPIEN) [![Python](https://img.shields.io/badge/python-3.11-3776AB?logo=python&logoColor=white)](arm/environment.yml) [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-Significant progress has been made in building generalist robot manipulation policies, yet their scalable and reproducible evaluation remains challenging, as real-world evaluation is operationally expensive and inefficient. We propose employing physical simulators as efficient, scalable, and informative complements to real-world evaluations. These simulation evaluations offer valuable quantitative metrics for checkpoint selection, insights into potential real-world policy behaviors or failure modes, and standardized setups to enhance reproducibility.
+<table>
+<tr>
+<td width="25%"><img src="docs/images/rollout_stack_cube.gif" width="100%" alt="Robot rollout: stack the green block on the yellow block"></td>
+<td width="25%"><img src="docs/images/rollout_eggplant_in_basket.gif" width="100%" alt="Robot rollout: put eggplant into yellow basket"></td>
+<td width="25%"><img src="docs/images/rollout_carrot_on_plate.gif" width="100%" alt="Robot rollout: put carrot on plate"></td>
+<td width="25%"><img src="docs/images/rollout_pick_coke_can.gif" width="100%" alt="Robot rollout: pick coke can"></td>
+</tr>
+<tr>
+<td align="center" valign="top"><i>“stack the green block on the yellow block”</i></td>
+<td align="center" valign="top"><i>“put eggplant into yellow basket”</i></td>
+<td align="center" valign="top"><i>“put carrot on plate”</i></td>
+<td align="center" valign="top"><i>“pick coke can”</i></td>
+</tr>
+</table>
 
-This repository's code is based in the [SAPIEN](https://sapien.ucsd.edu/) simulator and the CPU based [ManiSkill2](https://maniskill2.github.io/) benchmark. We have also integrated the Bridge dataset environments into ManiSkill3, which offers GPU parallelization and can run 10-15x faster than the ManiSkill2 version. For instructions on how to use the GPU parallelized environments and evaluate policies on them, see: https://github.com/simpler-env/SimplerEnv/tree/maniskill3
+<sub>Scripted rollouts, simulated and rendered on a GB10. Below each: the language instruction the task gives to a policy.</sub>
 
-This repository encompasses 2 real-to-sim evaluation setups:
-- `Visual Matching` evaluation: Matching real & sim visual appearances for policy evaluation by overlaying real-world images onto simulation backgrounds and adjusting foreground object and robot textures in simulation.
-- `Variant Aggregation` evaluation: creating different sim environment variants (e.g., different backgrounds, lightings, distractors, table textures, etc) and averaging their results.
+[Quick start](#quick-start) · [Tasks](#tasks) · [Match with x86](#match-with-x86) · [How it works](#how-it-works) · [Limits](#limits)
 
-We hope that our work guides and inspires future real-to-sim evaluation efforts.
+</div>
 
-- [SimplerEnv: Simulated Manipulation Policy Evaluation Environments for Real Robot Setups](#simplerenv-simulated-manipulation-policy-evaluation-environments-for-real-robot-setups)
-  - [Getting Started](#getting-started)
-  - [Installation](#installation)
-  - [Examples](#examples)
-  - [Current Environments](#current-environments)
-  - [Compare Your Policy Evaluation Approach to SIMPLER](#compare-your-policy-evaluation-approach-to-simpler)
-  - [Code Structure](#code-structure)
-  - [Adding New Policies](#adding-new-policies)
-  - [Adding New Real-to-Sim Evaluation Environments and Robots](#adding-new-real-to-sim-evaluation-environments-and-robots)
-  - [Full Installation (RT-1 and Octo Inference, Env Building)](#full-installation-rt-1-and-octo-inference-env-building)
-    - [RT-1 Inference Setup](#rt-1-inference-setup)
-    - [Octo Inference Setup](#octo-inference-setup)
-  - [Troubleshooting](#troubleshooting)
-  - [Citation](#citation)
+---
 
+SimplerEnv needs SAPIEN 2.2, whose official wheels are x86-64 only. This fork builds **the same SAPIEN 2.2.2 from source** for aarch64 machines such as NVIDIA GB10, so the physics, the renderer and SimplerEnv's Python code stay the same.
 
-## Getting Started
+- **14 tasks run headless**: WidowX and Google robot, including the ray-traced drawer scenes.
+- **Checked against x86**: the same actions replayed on both machines, over 176 episodes.
+- **One build script**: about 4 minutes on a GB10 with `JOBS=20`, with every dependency pinned.
+- **Repeatable**: two separate installs gave bit-identical results.
 
-Follow the [Installation](#installation) section to install the minimal requirements for our environments. Then you can run the following minimal inference script with interactive python. The scripts creates prepackaged environments for our `visual matching` evaluation setup.
+## Quick start
+
+**You need** an NVIDIA driver with Vulkan, the apt package `libvulkan1`, conda, and about 7 GB of disk. The drawer tasks also need a CUDA toolkit at `/usr/local/cuda` (or set `CUDA_PATH`).
+
+```bash
+git clone https://github.com/paragduttaiisc/SimplerEnv-arm && cd SimplerEnv-arm
+git submodule update --init --depth 1
+
+conda env create -n simpler-arm -f arm/environment.yml
+conda activate simpler-arm
+
+arm/build_sapien.sh        # builds SAPIEN 2.2.2 and its dependencies
+uv pip install ~/simpler-arm-build/dist/sapien-2.2.2-*.whl -r arm/requirements.txt
+uv pip install --no-deps --no-build-isolation -e . -e ManiSkill2_real2sim
+```
+
+Then run an episode:
 
 ```python
 import simpler_env
 from simpler_env.utils.env.observation_utils import get_image_from_maniskill2_obs_dict
 
-env = simpler_env.make('google_robot_pick_coke_can')
-obs, reset_info = env.reset()
-instruction = env.get_language_instruction()
-print("Reset info", reset_info)
-print("Instruction", instruction)
+env = simpler_env.make("widowx_stack_cube")
+obs, info = env.reset(seed=0, options={"obj_init_options": {"episode_id": 0}})
+print(env.get_language_instruction())
 
 done, truncated = False, False
 while not (done or truncated):
-   # action[:3]: delta xyz; action[3:6]: delta rotation in axis-angle representation;
-   # action[6:7]: gripper (the meaning of open / close depends on robot URDF)
-   image = get_image_from_maniskill2_obs_dict(env, obs)
-   action = env.action_space.sample() # replace this with your policy inference
-   obs, reward, done, truncated, info = env.step(action) # for long horizon tasks, you can call env.advance_to_next_subtask() to advance to the next subtask; the environment might also autoadvance if env._elapsed_steps is larger than a threshold
-   new_instruction = env.get_language_instruction()
-   if new_instruction != instruction:
-      # for long horizon tasks, we get a new instruction when robot proceeds to the next subtask
-      instruction = new_instruction
-      print("New Instruction", instruction)
-
-episode_stats = info.get('episode_stats', {})
-print("Episode stats", episode_stats)
+    image = get_image_from_maniskill2_obs_dict(env, obs)  # uint8 RGB
+    action = env.action_space.sample()  # your policy here: 3 position, 3 rotation, 1 gripper
+    obs, reward, done, truncated, info = env.step(action)
+print("success:", done)
 ```
 
-Additionally, you can play with our environments in an interactive manner through [`ManiSkill2_real2sim/mani_skill2_real2sim/examples/demo_manual_control_custom_envs.py`](https://github.com/simpler-env/ManiSkill2_real2sim/blob/main/mani_skill2_real2sim/examples/demo_manual_control_custom_envs.py). See the script for more details and commands.
+> [!NOTE]
+> Messages about `freedreno`, `/dev/dri/card0` or a missing `DISPLAY` are harmless. SAPIEN tries every Vulkan driver it finds before it uses the NVIDIA one.
 
-## Installation
+> [!TIP]
+> On x86-64, skip the build script and follow the [original guide](docs/SIMPLERENV.md#installation).
 
-On ARM Linux (aarch64), follow [docs/ARM.md](docs/ARM.md) instead.
+## Tasks
 
-Prerequisites:
-- CUDA version >=11.8 (this is required if you want to perform a full installation of this repo and perform RT-1 or Octo inference)
-- An NVIDIA GPU (ideally RTX; for non-RTX GPUs, such as 1080Ti and A100, environments that involve ray tracing will be slow). Currently TPU is not supported as SAPIEN requires a GPU to run.
+| Robot | Tasks tested on ARM | Rendering |
+|---|---|---|
+| WidowX | `widowx_carrot_on_plate` · `widowx_put_eggplant_in_basket` · `widowx_spoon_on_towel` · `widowx_stack_cube` | raster |
+| Google robot | `google_robot_pick_{horizontal,vertical,standing}_coke_can` · `google_robot_pick_object` · `google_robot_move_near_{v0,v1}` | raster |
+| Google robot | `google_robot_open_drawer` · `google_robot_close_drawer` · `google_robot_place_in_closed_drawer` · `google_robot_place_apple_in_closed_top_drawer` | ray traced |
 
-Create an anaconda environment:
-```
-conda create -n simpler_env python=3.10 (any version above 3.10 should be fine)
-conda activate simpler_env
-```
+Policies are not included. For RT-1 without TensorFlow, see [RT1-Pytorch](https://github.com/paragduttaiisc/RT1-Pytorch) (not yet tested with this ARM build).
 
-Clone this repo:
-```
-git clone https://github.com/simpler-env/SimplerEnv --recurse-submodules
-```
+## Match with x86
 
-Install numpy<2.0 (otherwise errors in IK might occur in pinocchio):
-```
-pip install numpy==1.24.4
-```
+![First camera images of the four WidowX tasks: x86 in the top row, ARM in the bottom row](docs/images/arm_parity.jpg)
 
-Install ManiSkill2 real-to-sim environments and their dependencies:
-```
-cd {this_repo}/ManiSkill2_real2sim
-pip install -e .
-```
+*First camera image of episode 0. Top: x86 (RTX 3070). Bottom: ARM (GB10).*
 
-Install this package:
-```
-cd {this_repo}
-pip install -e .
-```
+Contact physics is chaotic, so tiny rounding differences grow. The fair yardstick is therefore x86 against itself, with its inputs nudged by about 1 µm:
 
-**If you'd like to perform evaluations on our provided agents (e.g., RT-1, Octo), or add new robots and environments, please additionally follow the full installation instructions [here](#full-installation-rt-1-and-octo-inference-env-building).**
+| Episodes with the same outcome as x86 | ARM | x86, nudged |
+|---|---|---|
+| WidowX (96 episodes) | **93** | 92 |
+| Google robot (80 episodes) | **70** | 72 |
 
+ARM differs from x86 about as much as x86 differs from its nudged self. Single episodes can still end differently, so **compare success rates, not episodes**. The full numbers are in [docs/ARM.md](docs/ARM.md#parity-with-x86-widowx).
 
-## Examples
+Check your own machine:
 
-- Simple RT-1 and Octo evaluation script on prepackaged environments with visual matching evaluation setup: see [`simpler_env/simple_inference_visual_matching_prepackaged_envs.py`](https://github.com/simpler-env/SimplerEnv/blob/main/simpler_env/simple_inference_visual_matching_prepackaged_envs.py).
-- Colab notebook for RT-1 and Octo inference: see [this link](https://colab.research.google.com/github/simpler-env/SimplerEnv/blob/main/example.ipynb).
-- Environment interactive visualization and manual control: see [`ManiSkill2_real2sim/mani_skill2_real2sim/examples/demo_manual_control_custom_envs.py`](https://github.com/simpler-env/ManiSkill2_real2sim/blob/main/mani_skill2_real2sim/examples/demo_manual_control_custom_envs.py)
-- Policy inference scripts to reproduce our Google Robot and WidowX real-to-sim evaluation results with sweeps over object / robot poses and advanced loggings. These contain both visual matching and variant aggregation evaluation setups along with RT-1, RT-1-X, and Octo policies. See [`scripts/`](https://github.com/simpler-env/SimplerEnv/tree/main/scripts).
-- Real-to-sim evaluation videos from running `scripts/*.sh`: see [this link](https://huggingface.co/datasets/xuanlinli17/simpler-env-eval-example-videos/tree/main).
-
-## Current Environments
-
-To get a list of all available environments, run:
-```
-import simpler_env
-print(simpler_env.ENVIRONMENTS)
+```bash
+python arm/parity.py actions --out actions.npz                    # once, on x86
+python arm/parity.py record --actions actions.npz --out arm.npz   # on each machine
+python arm/parity.py compare x86.npz arm.npz
 ```
 
-| Task Name | ManiSkill2 Env Name | Image (Visual Matching) |
-| ----------- | ----- | ----- |
-| google_robot_pick_coke_can | GraspSingleOpenedCokeCanInScene-v0 | <img src="./images/example_visualization/google_robot_coke_can_visual_matching.png" width="128" height="128" > |
-| google_robot_pick_object | GraspSingleRandomObjectInScene-v0 | <img src="./images/example_visualization/google_robot_pick_random_object.png" width="128" height="128" > |
-| google_robot_move_near | MoveNearGoogleBakedTexInScene-v1 | <img src="./images/example_visualization/google_robot_move_near_visual_matching.png" width="128" height="128" > |
-| google_robot_open_drawer | OpenDrawerCustomInScene-v0 | <img src="./images/example_visualization/google_robot_open_drawer_visual_matching.png" width="128" height="128" > |
-| google_robot_close_drawer | CloseDrawerCustomInScene-v0 | <img src="./images/example_visualization/google_robot_close_drawer_visual_matching.png" width="128" height="128" > |
-| google_robot_place_in_closed_drawer | PlaceIntoClosedDrawerCustomInScene-v0 | <img src="./images/example_visualization/google_robot_put_apple_in_closed_top_drawer.png" width="128" height="128" > |
-| widowx_spoon_on_towel    | PutSpoonOnTableClothInScene-v0                | <img src="./images/example_visualization/widowx_spoon_on_towel_visual_matching.png" width="128" height="128" > |
-| widowx_carrot_on_plate   | PutCarrotOnPlateInScene-v0                    | <img src="./images/example_visualization/widowx_carrot_on_plate_visual_matching.png" width="128" height="128" > |
-| widowx_stack_cube        | StackGreenCubeOnYellowCubeBakedTexInScene-v0  | <img src="./images/example_visualization/widowx_stack_cube_visual_matching.png" width="128" height="128" > |
-| widowx_put_eggplant_in_basket        | PutEggplantInBasketScene-v0  | <img src="./images/example_visualization/widowx_put_eggplant_in_basket_visual_matching.png" width="128" height="128" > |
+## How it works
 
-We also support creating sub-tasks variations such as `google_robot_pick_{horizontal/vertical/standing}_coke_can`, `google_robot_open_{top/middle/bottom}_drawer`, and `google_robot_close_{top/middle/bottom}_drawer`. For the `google_robot_place_in_closed_drawer` task, we use the `google_robot_place_apple_in_closed_top_drawer` subtask for paper evaluations.
-
-By default, Google Robot environments use a control frequency of 3hz, and Bridge environments use a control frequency of 5hz. Simulation frequency is ~500hz.
-
-
-## Compare Your Policy Evaluation Approach to SIMPLER
-
-We make it easy to compare your offline robot policy evaluation approach to SIMPLER. In [our paper](https://simpler-env.github.io/), we use two metrics to measure the quality of simulated evaluation pipelines: Mean Maximum Rank Violation (MMRV) and the Pearson Correlation Coefficient. Both capture how well the offline evaluations reflect the policy's real-world performance and behaviors during robot rollouts.
-
-To make comparisons easy, we provide our real and SIMPLER evaluation performance for all policies on all tasks. We also provide the corresponding functions for computing the aforementioned metrics we report in the paper.
-
-To compute the corresponding metrics for *your* offline policy evaluation approach `your_sim_eval(task, policy)`, you can use the following snippet:
-```
-from simpler_env.utils.metrics import mean_maximum_rank_violation, pearson_correlation, REAL_PERF
-
-sim_eval_perf = [
-    your_sim_eval(task="google_robot_move_near", policy=p) 
-    for p in ["rt-1-x", "octo", ...]
-]
-real_eval_perf = [
-    REAL_PERF["google_robot_move_near"][p] for p in ["rt-1-x", "octo", ...]
-]
-mmrv = mean_maximum_rank_violation(real_eval_perf, sim_eval_perf)
-pearson = pearson_correlation(real_eval_perf, sim_eval_perf)
+```mermaid
+flowchart LR
+    task["SimplerEnv<br/>ManiSkill2 (unchanged)"] --> sapien["SAPIEN 2.2.2<br/>built from source"]
+    sapien --> physx["PhysX 4.1.1<br/>x86 code path"]
+    sapien --> render["Vulkan renderer<br/>+ OptiX denoiser"]
+    physx --> sse["sse2neon<br/>+ Intel estimate tables"]
 ```
 
-To reproduce the key numbers from our paper for SIMPLER, you can run the [`tools/calc_metrics.py`](tools/calc_metrics.py) script:
-```
-python3 tools/calc_metrics.py
-```
+<details>
+<summary><b>What had to change, and why</b></summary>
 
-## Code Structure
+<br>
 
-```
-ManiSkill2_real2sim/: the ManiSkill2 real-to-sim environment codebase, which contains the environments, robots, and objects for real-to-sim evaluation.
-   data/
-      custom/: custom object assets (e.g., coke can, cabinet) and their infos
-      hab2_bench_assets/: custom scene assets
-      real_inpainting/: real-world inpainting images for visual matching evaluation
-      debug/: debugging assets
-   mani_skill2_real2sim/
-      agents/: robot agents, configs, and controller implementations
-      assets/: robot assets such as URDF and meshes
-      envs/: environments
-      examples/demo_manual_control_custom_envs.py: interactive script for environment visualization and manual
-      utils/
-   ...
-simpler_env/
-   evaluation/: real-to-sim evaluator with advanced environment building and logging
-      argparse.py: argument parser supporting custom policy and environment building
-      maniskill2_evaluator.py: evaluator that supports environment parameter sweeps and advanced logging
-   policies/: policy implementations
-      rt1/: RT-1 policy implementation
-      octo/: Octo policy implementation
-   utils/:
-      env/: environment building and observation utilities
-      debug/: debugging tools for policies and robots
-      ...
-   main_inference.py: main inference script, taking in args from evaluation.argparse and calling evaluation.maniskill2_evaluator
-   simple_inference_visual_matching_prepackaged_envs.py: an independent simple inference script on prepackaged environments, doesn't depend on evaluation/*
-tools/
-   robot_object_visualization/: tools for visualizing robots and objects when creating new environments
-   sysid/: tools for system identification when adding new robots
-   calc_metrics.py: tools for summarizing eval results and calculating metrics, such as Mean Maximum Rank Violation (MMRV) and Pearson Correlation
-   coacd_process_mesh.py: tools for generating convex collision meshes through CoACD when adding new assets
-   merge_videos.py: tools for merging videos into one
-   ...
-scripts/: example bash scripts for policy inference under our variant aggregation / visual matching evaluation setup,
-          with custom environment building and advanced logging; also useful for reproducing our evaluation results
-...
-```
+| Change | Why |
+|---|---|
+| Pin PhysX **4.1.1** | The x86 wheel contains 4.1.1. With 4.1.2, the carrot drifted a median of 37 mm from x86 in an episode, instead of 1.7 mm |
+| Compile PhysX's **x86 path** on ARM | On ARM, PhysX switches to other collision code and less exact division |
+| Reproduce Intel's **reciprocal estimates** | `RCPPS` and `RSQRTPS` differ between CPU makers. The tables match an i7-11700K on all 2³² inputs |
+| Turn off **fused multiply-add** | GCC and Eigen use it on ARM, but the x86 wheel does not |
+| Leave out Kuafu, the gRPC render server and CoACD | No SimplerEnv task uses them |
 
-## Adding New Policies
+All of it lives in [`arm/`](arm); details are in [docs/ARM.md](docs/ARM.md#changes-needed).
 
-If you want to use existing environments for evaluating new policies, you can keep `./ManiSkill2_real2sim` as is.
+</details>
 
-1. Implement new policy inference scripts in `simpler_env/policies/{your_new_policy}`, following the examples for RT-1 (`simpler_env/policies/rt1`) and Octo (`simpler_env/policies/octo`) policies.
-2. You can now use `simpler_env/simple_inference_visual_matching_prepackaged_envs.py` to perform policy evaluations in simulation.
-   - If the policy behaviors deviate a lot from those in the real-world, you can write similar scripts as in `simpler_env/utils/debug/{policy_name}_inference_real_video.py` to debug the policy behaviors. The debugging script performs policy inference by feeding real eval video frames into the policy. If the policy behavior still deviates significantly from real, this may suggest that policy actions are processed incorrectly into the simulation environments. Please double check action orderings and action spaces.
-3. If you'd like to perform customized evaluations,
-   - Modify a few lines in `simpler_env/main_inference.py` to support your new policies.
-   - Add policy inference scripts in `scripts/` with customized configs.
-   - Optionally, modify the scripts in `tools/calc_metrics.py` to calculate the real-to-sim evaluation metrics for your new policies.
+<details>
+<summary><b>Repository layout</b></summary>
 
+<br>
 
-## Adding New Real-to-Sim Evaluation Environments and Robots
+| Path | What it is |
+|---|---|
+| `arm/build_sapien.sh` | Builds SAPIEN and its dependencies |
+| `arm/patches/`, `arm/sse/` | Source patches and the SSE emulation for PhysX |
+| `arm/parity.py` | Compares two machines |
+| `docs/ARM.md` | Port details and all measurements |
+| `docs/SIMPLERENV.md` | The original SimplerEnv README: policies, metrics, adding environments |
+| `simpler_env/`, `ManiSkill2_real2sim/` | SimplerEnv itself, unchanged |
 
-We provide a step-by-step guide to add new real-to-sim evaluation environments and robots in [this README](ADDING_NEW_ENVS_ROBOTS.md)
+</details>
 
+## Limits
 
-## Full Installation (RT-1 and Octo Inference, Env Building)
+- No trained policy has been compared between ARM and x86 yet. Do that before you quote ARM scores.
+- The parity check uses a simple script. It never grasps the spoon or opens a drawer, so those tasks are only weakly tested.
+- Only NVIDIA GB10 has been tested (Ubuntu 24.04, driver 580, CUDA 13.0). Reports from other ARM machines are welcome.
 
-If you'd like to perform evaluations on our provided agents (e.g., RT-1, Octo), or add new robots and environments, please follow the full installation instructions below.
+## Credits
 
-```
-sudo apt install ffmpeg
-```
+This work builds on [SimplerEnv](https://github.com/simpler-env/SimplerEnv) by Li et al. and on [allenzren's fork](https://github.com/allenzren/SimplerEnv), which adds the end-effector pose observation. It also uses [SAPIEN](https://github.com/haosulab/SAPIEN), [PhysX](https://github.com/NVIDIAGameWorks/PhysX) and [sse2neon](https://github.com/DLTcollab/sse2neon). It is not affiliated with any of them. The code is under the [MIT licence](LICENSE).
 
-```
-pip install tensorflow==2.15.0
-pip install -r requirements_full_install.txt
-pip install tensorflow[and-cuda]==2.15.1 # tensorflow gpu support
-```
+If you use the environments, please cite the SimplerEnv paper:
 
-Install simulated annealing utils for system identification:
-```
-pip install git+https://github.com/nathanrooy/simulated-annealing
-```
-
-### RT-1 Inference Setup
-
-Download RT-1 Checkpoint:
-```
-# First, install gsutil following https://cloud.google.com/storage/docs/gsutil_install
-
-# Make a checkpoint dir:
-mkdir {this_repo}/checkpoints
-
-# RT-1-X
-cd {this_repo}
-gsutil -m cp -r gs://gdm-robotics-open-x-embodiment/open_x_embodiment_and_rt_x_oss/rt_1_x_tf_trained_for_002272480_step.zip .
-unzip rt_1_x_tf_trained_for_002272480_step.zip
-mv rt_1_x_tf_trained_for_002272480_step checkpoints
-rm rt_1_x_tf_trained_for_002272480_step.zip
-
-# RT-1-Converged
-cd {this_repo}
-gsutil -m cp -r gs://gdm-robotics-open-x-embodiment/open_x_embodiment_and_rt_x_oss/rt_1_tf_trained_for_000400120 .
-mv rt_1_tf_trained_for_000400120 checkpoints
-
-# RT-1-15%
-cd {this_repo}
-gsutil -m cp -r gs://gdm-robotics-open-x-embodiment/open_x_embodiment_and_rt_x_oss/rt_1_tf_trained_for_000058240 .
-mv rt_1_tf_trained_for_000058240 checkpoints
-
-# RT-1-Begin
-cd {this_repo}
-gsutil -m cp -r gs://gdm-robotics-open-x-embodiment/open_x_embodiment_and_rt_x_oss/rt_1_tf_trained_for_000001120 .
-mv rt_1_tf_trained_for_000001120 checkpoints      
-```
-
-### Octo Inference Setup
-
-Install Octo:
-```
-pip install --upgrade "jax[cuda11_pip]==0.4.20" -f https://storage.googleapis.com/jax-releases/jax_cuda_releases.html # or jax[cuda12_pip] if you have CUDA 12
-
-cd {this_repo}
-git clone https://github.com/octo-models/octo/
-cd octo
-git checkout 653c54acde686fde619855f2eac0dd6edad7116b  # we use octo-1.0
-pip install -e .
-# You don't need to run "pip install -r requirements.txt" inside the octo repo; the package dependencies are already handled in the simpler_env repo
-# Octo checkpoints are managed by huggingface, so you don't need to download them manually.
-```
-
-If you are using CUDA 12, then to use GPU for Octo inference, you need CUDA version >= 12.2 to satisfy the requirement of Jax; in this case, you can perform a runfile install of the corresponding CUDA (e.g., version 12.3), then set the environment variables whenever you run Octo inference scripts:
-
-`PATH=/usr/local/cuda-12.3/bin:$PATH   LD_LIBRARY_PATH=/usr/local/cuda-12.3/lib64:$LD_LIBRARY_PATH   bash scripts/octo_xxx_script.sh`
-
-## Troubleshooting
-
-1. If you encounter issues such as
-
-```
-RuntimeError: vk::Instance::enumeratePhysicalDevices: ErrorInitializationFailed
-Some required Vulkan extension is not present. You may not use the renderer to render, however, CPU resources will be still available.
-Segmentation fault (core dumped)
-```
-
-Follow [this link](https://maniskill.readthedocs.io/en/latest/user_guide/getting_started/installation.html#vulkan) to troubleshoot the issue. (Even though the doc points to SAPIEN 3 and ManiSkill3, the troubleshooting section still applies to the current environments that use SAPIEN 2.2 and ManiSkill2).
-
-2. You can ignore the following error if it is caused by tensorflow's internal code. Sometimes this error will occur when running the inference or debugging scripts.
-
-```
-TypeError: 'NoneType' object is not subscriptable
-```
-
-
-## Citation
-
-If you find our ideas / environments helpful, please cite our work at
-```
+```bibtex
 @article{li24simpler,
-         title={Evaluating Real-World Robot Manipulation Policies in Simulation},
-         author={Xuanlin Li and Kyle Hsu and Jiayuan Gu and Karl Pertsch and Oier Mees and Homer Rich Walke and Chuyuan Fu and Ishikaa Lunawat and Isabel Sieh and Sean Kirmani and Sergey Levine and Jiajun Wu and Chelsea Finn and Hao Su and Quan Vuong and Ted Xiao},
-         journal = {arXiv preprint arXiv:2405.05941},
-         year={2024}
+  title   = {Evaluating Real-World Robot Manipulation Policies in Simulation},
+  author  = {Xuanlin Li and Kyle Hsu and Jiayuan Gu and Karl Pertsch and Oier Mees and Homer Rich Walke and Chuyuan Fu and Ishikaa Lunawat and Isabel Sieh and Sean Kirmani and Sergey Levine and Jiajun Wu and Chelsea Finn and Hao Su and Quan Vuong and Ted Xiao},
+  journal = {arXiv preprint arXiv:2405.05941},
+  year    = {2024}
 }
 ```
