@@ -66,8 +66,8 @@ All changes are in `arm/`; SimplerEnv and ManiSkill2_real2sim are not modified.
 ## Parity with x86
 
 `arm/parity.py` replays the same actions, open loop, for all 24 layouts of each task. The actions come from a scripted
-pick-and-place run once on x86. x86 is an i7-11700K with an RTX 3070. Each machine repeats its own runs bit for bit (checked
-on 12 episodes).
+pick-and-place run once on x86. x86 is an i7-11700K with an RTX 3070. Each machine repeats its own runs bit for bit
+(checked on 12 episodes), and two separate installs on GB10 agree bit for bit on all 96.
 
 Contact is chaotic, so tiny differences grow. The "x86, 1 µm" rows are the yardstick: x86 against itself, with up to 1 µm
 added to the objects' start positions and 1e-6 to the actions.
