@@ -62,7 +62,7 @@ physx() { # jobs
     cmake -S "$root/compiler/public" -B "$root/compiler/linux-aarch64-release" -DCMAKE_BUILD_TYPE=release \
     -DTARGET_BUILD_PLATFORM=linux -DPX_OUTPUT_ARCH=arm -DCMAKE_LIBRARY_ARCHITECTURE=aarch64-linux-gnu -DPX_GENERATE_STATIC_LIBRARIES=TRUE -DPHYSX_ROOT_DIR="$root" \
     -DPX_OUTPUT_LIB_DIR="$root" -DPX_OUTPUT_BIN_DIR="$root" -DCMAKE_INSTALL_PREFIX="$root/install"
-  nice cmake --build "$root/compiler/linux-aarch64-release" -j "$1"
+  nice cmake --build "$root/compiler/linux-aarch64-release" -j "$1" -- -k 0
   mkdir -p "$WORK/physx-lib"
   find "$root/bin" -path '*release*' -name '*_static_64.a' -exec cp -t "$WORK/physx-lib" {} +
   touch "$WORK/physx.done"
