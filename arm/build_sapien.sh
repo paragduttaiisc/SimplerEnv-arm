@@ -60,7 +60,7 @@ physx() { # jobs
   git -C "$SRC/PhysX" apply --whitespace=nowarn "$HERE/patches/physx-4.1.1-aarch64.patch"
   CXXFLAGS="$CXXFLAGS -I$HERE/sse -I$SRC/sse2neon" PM_CMakeModules_PATH=$SRC/PhysX/externals/cmakemodules PM_PxShared_PATH=$SRC/PhysX/pxshared \
     cmake -S "$root/compiler/public" -B "$root/compiler/linux-aarch64-release" -DCMAKE_BUILD_TYPE=release \
-    -DTARGET_BUILD_PLATFORM=linux -DPX_OUTPUT_ARCH=arm -DPX_GENERATE_STATIC_LIBRARIES=TRUE -DPHYSX_ROOT_DIR="$root" \
+    -DTARGET_BUILD_PLATFORM=linux -DPX_OUTPUT_ARCH=arm -DCMAKE_LIBRARY_ARCHITECTURE=aarch64-linux-gnu -DPX_GENERATE_STATIC_LIBRARIES=TRUE -DPHYSX_ROOT_DIR="$root" \
     -DPX_OUTPUT_LIB_DIR="$root" -DPX_OUTPUT_BIN_DIR="$root" -DCMAKE_INSTALL_PREFIX="$root/install"
   nice cmake --build "$root/compiler/linux-aarch64-release" -j "$1"
   mkdir -p "$WORK/physx-lib"
