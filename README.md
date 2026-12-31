@@ -1,5 +1,10 @@
 # SimplerEnv: Simulated Manipulation Policy Evaluation Environments for Real Robot Setups
 
+> **ARM Linux port.** This fork runs SimplerEnv natively on aarch64 (tested on an NVIDIA GB10) by building SAPIEN 2.2.2 from
+> source. Install steps, changes and a comparison with x86 are in [docs/ARM.md](docs/ARM.md). It is based on
+> [allenzren/SimplerEnv](https://github.com/allenzren/SimplerEnv), a fork of
+> [simpler-env/SimplerEnv](https://github.com/simpler-env/SimplerEnv), and is not affiliated with either.
+
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/simpler-env/SimplerEnv/blob/main/example.ipynb)
 
 ![](./images/teaser.png)

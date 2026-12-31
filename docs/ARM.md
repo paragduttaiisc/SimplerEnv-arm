@@ -15,6 +15,7 @@ with the OptiX denoiser, which needs CUDA's runtime library. With `nvcc` present
 too. `nvcc` does not have to be on the `PATH`.
 
 ```bash
+git clone https://github.com/paragduttaiisc/SimplerEnv-arm && cd SimplerEnv-arm
 git submodule update --init --depth 1
 conda env create -n simpler-arm -f arm/environment.yml
 conda activate simpler-arm
