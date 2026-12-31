@@ -47,11 +47,17 @@ dep() { # name url tag jobs [cmake args...]
 }
 physx() { # jobs
   [ -e "$WORK/physx.done" ] && return
-  fetch PhysX https://github.com/NVIDIAGameWorks/PhysX 4.1
+  # PhysX 4.1.1, the version in the SAPIEN 2.2.2 wheels. The head of the 4.1 branch is 4.1.2, whose articulation and
+  # solver code gives different contacts.
+  if [ ! -d "$SRC/PhysX/.git" ]; then
+    git init -q "$SRC/PhysX"
+    git -C "$SRC/PhysX" fetch -q --depth 1 https://github.com/NVIDIAGameWorks/PhysX ae80dede0546d652040ae6260a810e53e20a06fa
+    git -C "$SRC/PhysX" checkout -q --detach FETCH_HEAD
+  fi
   fetch sse2neon https://github.com/DLTcollab/sse2neon v1.9.1
   local root=$SRC/PhysX/physx
   git -C "$SRC/PhysX" checkout -q -- .
-  git -C "$SRC/PhysX" apply --whitespace=nowarn "$HERE/patches/physx-4.1-aarch64.patch"
+  git -C "$SRC/PhysX" apply --whitespace=nowarn "$HERE/patches/physx-4.1.1-aarch64.patch"
   CXXFLAGS="$CXXFLAGS -I$HERE/sse -I$SRC/sse2neon" PM_CMakeModules_PATH=$SRC/PhysX/externals/cmakemodules PM_PxShared_PATH=$SRC/PhysX/pxshared \
     cmake -S "$root/compiler/public" -B "$root/compiler/linux-aarch64-release" -DCMAKE_BUILD_TYPE=release \
     -DTARGET_BUILD_PLATFORM=linux -DPX_OUTPUT_ARCH=arm -DPX_GENERATE_STATIC_LIBRARIES=TRUE -DPHYSX_ROOT_DIR="$root" \

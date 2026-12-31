@@ -17,6 +17,7 @@ dependencies:
   - boost-cpp=1.78
   - tinyxml
   - glew=2.1
+  - libgl-devel
   - glm=0.9.9.8
   - xorg-xorgproto
   - xorg-libx11

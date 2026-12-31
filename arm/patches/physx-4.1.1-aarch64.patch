@@ -1,21 +1,21 @@
 diff --git a/physx/source/compiler/cmake/linux/CMakeLists.txt b/physx/source/compiler/cmake/linux/CMakeLists.txt
-index aba5336..1bca761 100644
+index 13acf52e..ccb4d548 100644
 --- a/physx/source/compiler/cmake/linux/CMakeLists.txt
 +++ b/physx/source/compiler/cmake/linux/CMakeLists.txt
 @@ -29,7 +29,7 @@ STRING(TOLOWER "${CMAKE_BUILD_TYPE}" CMAKE_BUILD_TYPE_LOWERCASE)
  
  #TODO: Fix warnings
- SET(CLANG_WARNINGS "-ferror-limit=0 -Wall -Wextra -Werror -Wno-alloca -Wno-anon-enum-enum-conversion -Wstrict-aliasing=2 -Weverything -Wno-documentation-deprecated-sync -Wno-documentation-unknown-command -Wno-gnu-anonymous-struct -Wno-undef -Wno-unused-function -Wno-nested-anon-types -Wno-float-equal -Wno-padded -Wno-weak-vtables -Wno-cast-align -Wno-conversion -Wno-missing-noreturn -Wno-missing-variable-declarations -Wno-shift-sign-overflow -Wno-covered-switch-default -Wno-exit-time-destructors -Wno-global-constructors -Wno-missing-prototypes -Wno-unreachable-code -Wno-unused-macros -Wno-unused-member-function -Wno-used-but-marked-unused -Wno-weak-template-vtables -Wno-deprecated -Wno-non-virtual-dtor -Wno-invalid-noreturn -Wno-return-type-c-linkage -Wno-reserved-id-macro -Wno-c++98-compat-pedantic -Wno-unused-local-typedef -Wno-old-style-cast -Wno-newline-eof -Wno-unused-private-field -Wno-format-nonliteral -Wno-implicit-fallthrough -Wno-undefined-reinterpret-cast -Wno-disabled-macro-expansion -Wno-zero-as-null-pointer-constant -Wno-shadow -Wno-unknown-warning-option -Wno-atomic-implicit-seq-cst -Wno-extra-semi-stmt")
+ SET(CLANG_WARNINGS "-ferror-limit=0 -Wall -Wextra -Werror -Wstrict-aliasing=2 -Weverything -Wno-documentation-deprecated-sync -Wno-documentation-unknown-command -Wno-gnu-anonymous-struct -Wno-undef -Wno-unused-function -Wno-nested-anon-types -Wno-float-equal -Wno-padded -Wno-weak-vtables -Wno-cast-align -Wno-conversion -Wno-missing-noreturn -Wno-missing-variable-declarations -Wno-shift-sign-overflow -Wno-covered-switch-default -Wno-exit-time-destructors -Wno-global-constructors -Wno-missing-prototypes -Wno-unreachable-code -Wno-unused-macros -Wno-unused-member-function -Wno-used-but-marked-unused -Wno-weak-template-vtables -Wno-deprecated -Wno-non-virtual-dtor -Wno-invalid-noreturn -Wno-return-type-c-linkage -Wno-reserved-id-macro -Wno-c++98-compat-pedantic -Wno-unused-local-typedef -Wno-old-style-cast -Wno-newline-eof -Wno-unused-private-field -Wno-format-nonliteral -Wno-implicit-fallthrough -Wno-undefined-reinterpret-cast -Wno-disabled-macro-expansion -Wno-zero-as-null-pointer-constant -Wno-shadow -Wno-unknown-warning-option -Wno-atomic-implicit-seq-cst -Wno-extra-semi-stmt")
 -SET(GCC_WARNINGS "-Wall -Werror -Wno-invalid-offsetof -Wno-uninitialized")
 +SET(GCC_WARNINGS "-Wall -Wno-invalid-offsetof -Wno-uninitialized")
  
  IF ("${CMAKE_CXX_COMPILER_ID}" STREQUAL "Clang")
  	# using Clang	  
 diff --git a/pxshared/include/foundation/PxPreprocessor.h b/pxshared/include/foundation/PxPreprocessor.h
-index 12d6147..82c88fc 100644
+index bdd6cc7b..79938f82 100644
 --- a/pxshared/include/foundation/PxPreprocessor.h
 +++ b/pxshared/include/foundation/PxPreprocessor.h
-@@ -119,6 +119,11 @@ Architecture defines, see http://sourceforge.net/p/predef/wiki/Architectures/
+@@ -117,6 +117,11 @@ Architecture defines, see http://sourceforge.net/p/predef/wiki/Architectures/
  #define PX_X64 1
  #elif defined(__i386__) || defined(_M_IX86) || defined (__EMSCRIPTEN__)
  #define PX_X86 1
@@ -27,7 +27,7 @@ index 12d6147..82c88fc 100644
  #elif defined(__arm64__) || defined(__aarch64__) || defined(_M_ARM64)
  #define PX_A64 1
  #elif defined(__arm__) || defined(_M_ARM)
-@@ -133,10 +138,10 @@ Architecture defines, see http://sourceforge.net/p/predef/wiki/Architectures/
+@@ -131,10 +136,10 @@ Architecture defines, see http://sourceforge.net/p/predef/wiki/Architectures/
  SIMD defines
  */
  #if !defined(PX_SIMD_DISABLED)
@@ -40,7 +40,7 @@ index 12d6147..82c88fc 100644
  #define PX_NEON 1
  #endif
  #if defined(_M_PPC) || defined(__CELLOS_LV2__)
-@@ -521,7 +526,7 @@ protected:
+@@ -516,7 +521,7 @@ protected:
  	Class(const Class&);                                                                                               \
  	Class& operator=(const Class&);
  
