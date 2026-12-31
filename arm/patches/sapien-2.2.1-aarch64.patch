@@ -197,7 +197,7 @@ index 57aed03d..4cab943e 100644
 +#endif
  }
 diff --git a/setup.py b/setup.py
-index d9ede856..20685ae1 100644
+index d9ede856..896ec1c5 100644
 --- a/setup.py
 +++ b/setup.py
 @@ -62,8 +62,12 @@ class CMakeBuild(build_ext):
@@ -214,7 +214,13 @@ index d9ede856..20685ae1 100644
  
          env = os.environ.copy()
          env['CXXFLAGS'] = '{} -DVERSION_INFO=\\"{}\\"'.format(env.get('CXXFLAGS', ''),
-@@ -150,9 +154,11 @@ class CMakeBuild(build_ext):
+@@ -146,13 +150,16 @@ class CMakeBuild(build_ext):
+         source_include_path = os.path.join(ext.sourcedir, '3rd_party', 'simsense', 'include')
+         if os.path.exists(include_path):
+             shutil.rmtree(include_path)
+-        shutil.copytree(source_include_path, include_path)
++        if os.path.exists(source_include_path):  # the submodule is only needed with CUDA
++            shutil.copytree(source_include_path, include_path)
  
          def copy_system_header(name):
              system_include_path = ['/usr/local/include', '/usr/include']
