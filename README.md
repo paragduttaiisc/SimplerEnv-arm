@@ -23,7 +23,7 @@
 
 <sub>Scripted rollouts, simulated and rendered on a GB10. Below each: the language instruction the task gives to a policy.</sub>
 
-[Quick start](#quick-start) · [Tasks](#tasks) · [Match with x86](#match-with-x86) · [How it works](#how-it-works) · [Limits](#limits)
+[Quick start](#quick-start) · [Tasks](#tasks) · [Match with x86](#match-with-x86) · [How it works](#how-it-works)
 
 </div>
 
@@ -147,12 +147,6 @@ All of it lives in [`arm/`](arm); details are in [docs/ARM.md](docs/ARM.md#chang
 | `simpler_env/`, `ManiSkill2_real2sim/` | SimplerEnv itself, unchanged |
 
 </details>
-
-## Limits
-
-- No trained policy has been compared between ARM and x86 yet. Do that before you quote ARM scores.
-- The parity check uses a simple script. It never grasps the spoon or opens a drawer, so those tasks are only weakly tested.
-- Only NVIDIA GB10 has been tested (Ubuntu 24.04, driver 580, CUDA 13.0). Reports from other ARM machines are welcome.
 
 ## Credits
 
