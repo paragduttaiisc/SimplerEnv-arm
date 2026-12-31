@@ -7,7 +7,8 @@
 `actions` runs a scripted pick-and-place that sees the simulator state, and saves the actions it took. `record` replays
 those actions open loop, so every machine gets the same numbers and any difference comes from physics or rendering.
 Recording twice on one machine and comparing the two files gives the noise floor. `record --perturb 1e-6` adds noise of
-that size to the actions: contact is chaotic, so this shows how far two runs drift apart from rounding-sized changes.
+that size to the objects' start positions (metres) and to the actions: contact is chaotic, so this shows how far two
+runs drift apart from tiny changes.
 Each task runs in its own process.
 """
 
@@ -180,6 +181,8 @@ def run_task(
             out[f"{task}/{episode:02d}"] = scripted_actions(env, episode)
     else:
         rng = np.random.default_rng(0)
+        layouts = env.unwrapped._xy_configs
+        layouts[:] = [xy + rng.uniform(-perturb, perturb, np.shape(xy)) for xy in layouts]
         for key in sorted(k for k in plans if k.startswith(task + "/")):
             actions = plans[key].copy()
             actions[:, :6] += rng.uniform(-perturb, perturb, actions[:, :6].shape)
@@ -199,7 +202,9 @@ def main() -> None:
     q.add_argument("--out", type=Path, required=True)
     q = sub.add_parser("record")
     q.add_argument("--actions", type=Path, required=True)
-    q.add_argument("--perturb", type=float, default=0.0, help="half-width of uniform noise added to the arm actions")
+    q.add_argument(
+        "--perturb", type=float, default=0.0, help="half-width of the uniform noise on object positions and arm actions"
+    )
     q.add_argument("--tasks", nargs="+", default=TASKS)
     q.add_argument("--out", type=Path, required=True)
     q = sub.add_parser("compare")
